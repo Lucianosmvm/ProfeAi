@@ -77,9 +77,41 @@ window.Icones = (function () {
 
   /* Nome vindo da IA → nome da LISTA, ou '' se não houver. Tira acento e
      maiúscula ("Gráfico" → grafico). */
+  /* Nomes parecidos que a IA costuma usar → ícone da LISTA. */
+  const APELIDOS = {
+    seguranca: 'escudo', protecao: 'escudo', dados: 'banco', database: 'banco', bd: 'banco',
+    servidores: 'servidor', server: 'servidor', rede: 'rede', redes: 'rede', internet: 'mundo',
+    web: 'mundo', globo: 'mundo', velocidade: 'raio', rapido: 'raio', desempenho: 'raio',
+    objetivo: 'alvo', meta: 'alvo', foco: 'alvo', lampada: 'ideia', dica: 'ideia',
+    programacao: 'codigo', code: 'codigo', console: 'terminal', configuracao: 'engrenagem',
+    config: 'engrenagem', ajustes: 'engrenagem', estatistica: 'grafico', grafico: 'grafico',
+    equipe: 'pessoas', time: 'pessoas', grupo: 'pessoas', tempo: 'relogio', hora: 'relogio',
+    data: 'calendario', duvida: 'pergunta', atencao: 'alerta', aviso: 'alerta', perigo: 'alerta',
+    ok: 'check', certo: 'check', sucesso: 'check', busca: 'lupa', pesquisa: 'lupa',
+    pc: 'computador', desktop: 'computador', smartphone: 'celular', arquivo: 'documento',
+    arquivos: 'pasta', lancamento: 'foguete', inicio: 'foguete', premio: 'trofeu',
+    conquista: 'trofeu', chat: 'mensagem', conversa: 'mensagem', senha: 'chave',
+    privacidade: 'cadeado', bloqueio: 'cadeado', cloud: 'nuvem', estudo: 'livro', leitura: 'livro',
+    aluno: 'usuario', pessoa: 'usuario', perfil: 'usuario', 'e-mail': 'email', correio: 'email',
+    laptop: 'notebook', dinheiro: 'dinheiro', custo: 'dinheiro', empresa: 'predio',
+    trabalho: 'maleta', ligacao: 'telefone', compras: 'carrinho', som: 'altofalante',
+    audio: 'altofalante', 'alto-falante': 'altofalante', voz: 'microfone', idioma: 'bandeira',
+    escrita: 'caneta', editar: 'caneta', usb: 'pendrive', disco: 'hd', armazenamento: 'hd',
+  };
+
+  /* Nome que não resolveu: avisa uma vez por nome, para ajustar APELIDOS. */
+  const avisados = {};
+
   function resolver(nome) {
     const n = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-    return existe(n) ? n : '';
+    if (existe(n)) return n;
+    const ap = APELIDOS[n] || APELIDOS[n.replace(/s$/, '')];
+    if (ap && existe(ap)) return ap;
+    if (n && !avisados[n]) {
+      avisados[n] = true;
+      console.warn(`[Icones] ícone desconhecido: "${nome}"`);
+    }
+    return '';
   }
 
   /* SVG completo. Sem cor, usa currentColor (a cor vem do CSS). */
