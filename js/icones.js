@@ -75,6 +75,13 @@ window.Icones = (function () {
     return Object.prototype.hasOwnProperty.call(LISTA, nome);
   }
 
+  /* Nome vindo da IA → nome da LISTA, ou '' se não houver. Tira acento e
+     maiúscula ("Gráfico" → grafico). */
+  function resolver(nome) {
+    const n = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    return existe(n) ? n : '';
+  }
+
   /* SVG completo. Sem cor, usa currentColor (a cor vem do CSS). */
   function svg(nome, cor) {
     if (!existe(nome)) return '';
@@ -151,8 +158,8 @@ window.Icones = (function () {
       if (DIAGRAMA_FIM_RE.test(l)) continue;
       const n = l.match(NO_RE);
       if (n) {
-        const id = n[1].toLowerCase(), icone = n[2].toLowerCase();
-        if (!existe(icone) || ids[id]) return null;
+        const id = n[1].toLowerCase(), icone = resolver(n[2]);
+        if (!icone || ids[id]) return null;
         ids[id] = true;
         nos.push({ id, icone, rotulo: (n[3] || '').trim() });
         continue;
@@ -337,7 +344,7 @@ window.Icones = (function () {
   }
 
   return {
-    NOMES, existe, svg, png, pngPronto,
+    NOMES, existe, resolver, svg, png, pngPronto,
     ehDiagrama, lerDiagrama, svgDiagrama, pngDiagrama, pngDiagramaPronto, proporcaoDiagrama,
   };
 })();

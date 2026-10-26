@@ -440,7 +440,13 @@ window.Deck = (function () {
   const MASCOTE_RE = /^\[\s*mascote\s*:\s*([a-zà-ú]+)(?:\s+["“'](.+?)["”'])?\s*\]$/i;
 
   /* `[icone: rede]` numa linha própria: ícone ao lado do título (js/icones.js). */
-  const ICONE_RE = /^\[\s*[ií]cone\s*:\s*([a-zà-ú-]+)\s*\]$/i;
+  const ICONE_RE = /^\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]$/i;
+  // Tag que sobrou no meio do texto (lista que não virou cards, título,
+  // parágrafo): sai do texto em vez de aparecer escrita no slide.
+  const ICONE_SOLTO_RE = /\[\s*[ií]cone\s*:[^\]]*\]\s*/gi;
+  const semIcone = t => String(t).replace(ICONE_SOLTO_RE, '').trim();
+  // Nome que a lista não tem: o card fica com um ícone genérico.
+  const iconeOu = nome => (window.Icones && Icones.resolver(nome)) || 'estrela';
 
   function iconeHtml(s) {
     if (!s.icone || !window.Icones || !Icones.existe(s.icone)) return '';
@@ -452,14 +458,14 @@ window.Deck = (function () {
        - [icone: escudo] **Segurança** — Isola setores e limita ataques
      O título do card é o **negrito** do começo (ou o que vem antes de " — " ou
      ": "); o resto é a descrição. Item sem ícone: continua lista comum. */
-  const CARD_RE = /^\[\s*[ií]cone\s*:\s*([a-zà-ú-]+)\s*\]\s*(.*)$/i;
+  const CARD_RE = /^\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]\s*(.*)$/i;
 
   function lerCards(items) {
     if (items.length < 2 || items.length > 6 || !window.Icones) return null;
     const cards = [];
     for (const item of items) {
       const m = item.match(CARD_RE);
-      if (!m || !Icones.existe(m[1].toLowerCase())) return null;
+      if (!m) return null;
       const resto = m[2].trim();
       let titulo, texto;
       const neg = resto.match(/^\*\*(.+?)\*\*\s*[—–:-]?\s*(.*)$/);
@@ -467,7 +473,7 @@ window.Deck = (function () {
       if (neg) [titulo, texto] = [neg[1], neg[2]];
       else if (sep) [titulo, texto] = [sep[1], sep[2]];
       else [titulo, texto] = [resto, ''];
-      cards.push({ icone: m[1].toLowerCase(), titulo: titulo.trim(), texto: texto.trim() });
+      cards.push({ icone: iconeOu(m[1]), titulo: titulo.trim(), texto: texto.trim() });
     }
     return cards;
   }
@@ -496,14 +502,17 @@ window.Deck = (function () {
       let icone = '';
       const lines = block.split('\n').filter(l => {
         const ic = l.trim().match(ICONE_RE);
-        if (ic) { icone = ic[1].toLowerCase(); return false; }
+        if (ic) { icone = (window.Icones && Icones.resolver(ic[1])) || ''; return false; }
         const m = l.trim().match(MASCOTE_RE);
         if (!m) return true;
         const pose = m[1].toLowerCase();
         mascote = pose === 'nenhum' ? { nenhum: true } : { pose, placa: (m[2] || '').trim() };
         return false;
       });
-      const title = cleanTitle(lines.shift());
+      // Ícone escrito na própria linha do título: vale como o ícone do slide.
+      const tituloIc = (lines[0] || '').match(/\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]/i);
+      if (tituloIc && !icone && window.Icones) icone = Icones.resolver(tituloIc[1]);
+      const title = cleanTitle(semIcone(lines.shift() || ''));
       const rest = repairTables(lines.join('\n').trim());
 
       const chunks = rest.split(/\n\s*\n/).filter(c => c.trim().length);
@@ -543,7 +552,7 @@ window.Deck = (function () {
         if (chunkLines.every(l => BULLET_RE.test(l))) {
           const items = chunkLines.map(l => l.replace(BULLET_RE, ''));
           const cards = lerCards(items);
-          blocks.push(cards ? { type: 'cards', items: cards } : { type: 'ul', items });
+          blocks.push(cards ? { type: 'cards', items: cards } : { type: 'ul', items: items.map(semIcone) });
           return;
         }
 
@@ -551,7 +560,7 @@ window.Deck = (function () {
         // para a caixa de destaque, junto com os parágrafos que o seguem.
         const anterior = blocks[blocks.length - 1];
         const callout = !!anterior && (anterior.type === 'ul' || (anterior.type === 'p' && anterior.callout));
-        chunkLines.forEach(l => {
+        chunkLines.map(semIcone).filter(Boolean).forEach(l => {
           blocks.push({ type: 'p', text: l, callout });
         });
       });
