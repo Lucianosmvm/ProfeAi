@@ -99,26 +99,104 @@ window.Icones = (function () {
     escrita: 'caneta', editar: 'caneta', usb: 'pendrive', disco: 'hd', armazenamento: 'hd',
   };
 
-  /* Nome que não resolveu: avisa uma vez por nome, para ajustar APELIDOS. */
-  const avisados = {};
+  const normalizar = nome => String(nome || '').toLowerCase().normalize('NFD')
+    .replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, '-');
 
   function resolver(nome) {
-    const n = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    const n = normalizar(nome);
     if (existe(n)) return n;
     const ap = APELIDOS[n] || APELIDOS[n.replace(/s$/, '')];
     if (ap && existe(ap)) return ap;
-    if (n && !avisados[n]) {
-      avisados[n] = true;
-      console.warn(`[Icones] ícone desconhecido: "${nome}"`);
-    }
     return '';
+  }
+
+  /* ---------- Ícones do Iconify (Lucide) ----------
+     Nome que não está na LISTA nem nos APELIDOS é buscado na API pública do
+     Iconify, no pacote Lucide (mesmo traço dos ícones locais): primeiro pelo
+     nome exato (a IA pode usar os nomes em inglês do Lucide), depois pela
+     busca. O miolo do SVG entra na LISTA e fica guardado no localStorage,
+     então o ícone continua aparecendo offline. Só gerar slides precisa de
+     internet, e é aí que a busca roda. */
+  const API = 'https://api.iconify.design';
+  const CHAVE_LS = 'profeai.icones.remotos';
+  const naoAchados = {};
+
+  try {
+    const salvos = JSON.parse(localStorage.getItem(CHAVE_LS) || '{}');
+    Object.keys(salvos).forEach(n => { if (!existe(n)) LISTA[n] = salvos[n]; });
+  } catch { /* sem localStorage: busca de novo quando precisar */ }
+
+  function guardarRemoto(nome, corpo) {
+    LISTA[nome] = corpo;
+    try {
+      const salvos = JSON.parse(localStorage.getItem(CHAVE_LS) || '{}');
+      salvos[nome] = corpo;
+      localStorage.setItem(CHAVE_LS, JSON.stringify(salvos));
+    } catch { /* cota cheia: vale só nesta sessão */ }
+  }
+
+  async function corpoLucide(nomes) {
+    const r = await fetch(`${API}/lucide.json?icons=${nomes.map(encodeURIComponent).join(',')}`);
+    if (!r.ok) throw new Error('iconify');
+    const j = await r.json();
+    const out = {};
+    nomes.forEach(n => {
+      const alvo = (j.aliases && j.aliases[n] && j.aliases[n].parent) || n;
+      if (j.icons && j.icons[alvo]) out[n] = j.icons[alvo].body;
+    });
+    return out;
+  }
+
+  async function buscarLucide(nome) {
+    const r = await fetch(`${API}/search?query=${encodeURIComponent(nome.replace(/-/g, ' '))}&prefix=lucide&limit=10`);
+    if (!r.ok) throw new Error('iconify');
+    const j = await r.json();
+    const achado = (j.icons || [])[0];
+    return achado ? achado.split(':')[1] : '';
+  }
+
+  /* Nomes de ícone usados num texto de slides (linha, card e diagrama). */
+  function nomesNoTexto(texto) {
+    const nomes = new Set();
+    const t = String(texto || '');
+    for (const m of t.matchAll(/\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]/gi)) nomes.add(m[1]);
+    for (const l of t.split('\n')) {
+      const n = l.trim().match(NO_RE);
+      if (n) nomes.add(n[2]);
+    }
+    return [...nomes];
+  }
+
+  /* Busca os ícones do texto que ainda faltam. Devolve quantos chegaram
+     (0 sem internet ou se nada faltava). */
+  async function carregarRemotos(texto) {
+    const faltam = [...new Set(nomesNoTexto(texto).map(normalizar))]
+      .filter(n => n && !resolver(n) && !naoAchados[n]);
+    if (!faltam.length) return 0;
+    let novos = 0;
+    try {
+      const diretos = await corpoLucide(faltam);
+      for (const n of faltam) {
+        let corpo = diretos[n];
+        if (!corpo) {
+          const achado = await buscarLucide(n);
+          if (achado) corpo = (await corpoLucide([achado]))[achado];
+        }
+        if (corpo) { guardarRemoto(n, corpo); novos++; }
+        else {
+          naoAchados[n] = true;
+          console.warn(`[Icones] ícone desconhecido: "${n}"`);
+        }
+      }
+    } catch { /* offline ou API fora: fica o ícone genérico */ }
+    return novos;
   }
 
   /* SVG completo. Sem cor, usa currentColor (a cor vem do CSS). */
   function svg(nome, cor) {
     if (!existe(nome)) return '';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-      stroke="${cor || 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${LISTA[nome]}</svg>`;
+      stroke="${cor || 'currentColor'}"${cor ? ` color="${cor}"` : ''} stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${LISTA[nome]}</svg>`;
   }
 
   /* PNG de um ícone numa cor, para o PPTX. Fica em cache: o mesmo ícone se
@@ -154,7 +232,7 @@ window.Icones = (function () {
        sw: switch "Switch"
        pc1 - sw          (cabo)     pc1 -> sw (seta)     pc1 <-> sw (dupla)
      Os nós são dispostos em colunas, pela distância no grafo. */
-  const NO_RE = /^([\w-]+)\s*:\s*([a-zà-ú-]+)(?:\s+["“'](.+?)["”'])?$/i;
+  const NO_RE = /^([\w-]+)\s*:\s*([\wà-ú-]+)(?:\s+["“'](.+?)["”'])?$/i;
   const LINK_RE = /^([\w-]+)\s*(<->|->|--|-)\s*([\w-]+)$/;
   const DIAGRAMA_RE = /^\[\s*diagrama\s*\]$/i;
   const DIAGRAMA_FIM_RE = /^\[\s*\/\s*diagrama\s*\]$/i;
@@ -278,7 +356,7 @@ window.Icones = (function () {
       const rot = n.rotulo.length > 20 ? n.rotulo.slice(0, 19) + '…' : n.rotulo;
       return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${DG_R}" style="fill:${destaque};stroke:${destaque}" fill-opacity=".14" stroke-width="3"/>`
         + `<svg x="${(p.x - 24).toFixed(1)}" y="${(p.y - 24).toFixed(1)}" width="48" height="48" viewBox="0 0 24 24" fill="none"`
-        + ` style="stroke:${destaque}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${LISTA[n.icone]}</svg>`
+        + ` style="stroke:${destaque};color:${destaque}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${LISTA[n.icone]}</svg>`
         + (rot ? `<text x="${p.x.toFixed(1)}" y="${(p.y + DG_R + 30).toFixed(1)}" text-anchor="middle"`
           + ` font-family="Poppins, 'Segoe UI', Arial, sans-serif" font-size="25" font-weight="700" style="fill:${texto}">${esc(rot)}</text>` : '');
     }).join('');
@@ -376,7 +454,7 @@ window.Icones = (function () {
   }
 
   return {
-    NOMES, existe, resolver, svg, png, pngPronto,
+    NOMES, existe, resolver, carregarRemotos, svg, png, pngPronto,
     ehDiagrama, lerDiagrama, svgDiagrama, pngDiagrama, pngDiagramaPronto, proporcaoDiagrama,
   };
 })();

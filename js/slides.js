@@ -1116,7 +1116,18 @@ window.Deck = (function () {
   function update() {
     slides = parseSlides(els.src.value);
     renderStage();
+    // Ícone fora da lista local vem do Iconify; quando chega, redesenha. Espera
+    // a digitação parar para não buscar nome pela metade.
+    if (!window.Icones) return;
+    clearTimeout(timerIcones);
+    timerIcones = setTimeout(() => {
+      const texto = els.src.value;
+      Icones.carregarRemotos(texto).then(n => {
+        if (n && els.src.value === texto) { slides = parseSlides(texto); renderStage(); }
+      });
+    }, 700);
   }
+  let timerIcones = 0;
 
   /* ===================== Exportar PDF (impressão) ===================== */
 
@@ -1465,6 +1476,7 @@ ${corpo}
     if (!window.PptxGenJS) throw new Error('A biblioteca de exportação PPTX não carregou.');
     await garantirBasePng();
     base = Storage.getBase();
+    if (window.Icones) await Icones.carregarRemotos(texto);
     const lista = parseSlides(texto);
     if (!lista.length) throw new Error('Sem slides para exportar.');
     const imgs = await Imagens.carregar(idsNoTexto(texto));
