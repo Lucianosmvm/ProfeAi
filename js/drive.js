@@ -254,13 +254,13 @@ window.Drive = (function () {
     let mime = 'application/vnd.google-apps.document';
     if (item.tipo === 'slides' && window.Deck && Deck.pptxBlob) {
       try {
-        blob = new Blob([await Deck.pptxBlob(item.conteudo || '')], { type: PPTX_MIME });
-        mime = 'application/vnd.google-apps.presentation';
+        blob = new Blob([await Deck.pptxBlob(item.conteudo || '', item.params?.modeloSlide)], { type: PPTX_MIME });
+        mime = item.params?.modeloSlide === 'vivo' ? PPTX_MIME : 'application/vnd.google-apps.presentation';
       } catch { blob = null; }   // slides que não montam: vão como documento de texto
     }
     if (!blob) { blob = blobDoc(item); mime = 'application/vnd.google-apps.document'; }
 
-    const { corpo, contentType } = multipart({ name: nomeArquivo(item), mimeType: mime, parents: [pasta] }, blob);
+    const { corpo, contentType } = multipart({ name: nomeArquivo(item) + (mime === PPTX_MIME ? '.pptx' : ''), mimeType: mime, parents: [pasta] }, blob);
     const novo = await json(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
       method: 'POST',
       headers: { 'Content-Type': contentType },

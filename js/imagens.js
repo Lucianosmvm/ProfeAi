@@ -124,5 +124,35 @@ window.Imagens = (function () {
     return tx('readwrite', store => store.delete(id));
   }
 
-  return { adicionar, carregar, remover, novoId };
+  function validarBackup(registros) {
+    if (!Array.isArray(registros)) throw new Error('lista de imagens inválida');
+    const ids = new Set();
+    for (const img of registros) {
+      if (!img || typeof img.id !== 'string' || !/^[\w-]{1,100}$/.test(img.id) || ids.has(img.id)
+        || typeof img.dataUrl !== 'string' || !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(img.dataUrl)
+        || !Number.isFinite(img.w) || img.w <= 0 || !Number.isFinite(img.h) || img.h <= 0) {
+        throw new Error('imagem inválida ou duplicada no backup');
+      }
+      ids.add(img.id);
+    }
+  }
+
+  async function restaurarBackup(registros) {
+    validarBackup(registros);
+    if (!registros.length) return;
+    const db = await abrir();
+    if (!db) throw new Error('o armazenamento de imagens está indisponível');
+    await new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, 'readwrite');
+      const store = t.objectStore(STORE);
+      for (const img of registros) {
+        const atual = store.get(img.id);
+        atual.onsuccess = () => { if (!atual.result) store.add(img); };
+      }
+      t.oncomplete = resolve;
+      t.onabort = () => reject(t.error || new Error('falha ao restaurar imagens'));
+    });
+  }
+
+  return { adicionar, carregar, remover, novoId, validarBackup, restaurarBackup };
 })();

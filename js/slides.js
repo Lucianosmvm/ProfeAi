@@ -513,7 +513,14 @@ window.Deck = (function () {
       const tituloIc = (lines[0] || '').match(/\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]/i);
       if (tituloIc && !icone && window.Icones) icone = Icones.resolver(tituloIc[1]);
       const title = cleanTitle(semIcone(lines.shift() || ''));
-      const rest = repairTables(lines.join('\n').trim());
+      const notas = [];
+      const conteudo = lines.filter(linha => {
+        const nota = linha.match(/^\s*\[NOTAS DO PROFESSOR\]\s*(.*)$/i);
+        if (!nota) return true;
+        if (nota[1]) notas.push(nota[1]);
+        return false;
+      });
+      const rest = repairTables(conteudo.join('\n').trim());
 
       const chunks = rest.split(/\n\s*\n/).filter(c => c.trim().length);
       const blocks = [];
@@ -565,7 +572,7 @@ window.Deck = (function () {
         });
       });
 
-      return { title, bodyHtml: blocksHtml(blocks), blocks, isTitleSlide: chunks.length === 0, mascote, icone };
+      return { title, notas: notas.join('\n'), bodyHtml: blocksHtml(blocks), blocks, isTitleSlide: chunks.length === 0, mascote, icone };
     });
   }
 
@@ -917,7 +924,12 @@ window.Deck = (function () {
   /* Na preview as imagens soltas são elementos interativos, montados à parte
      (arrastar/redimensionar); no PDF elas entram já aqui, estáticas.
      opts: { comPosicionadas, num, total }. */
+  let temaApresentacao = '';
   function slideHtml(s, opts) {
+    if (temaApresentacao === 'vivo') return `<div class="slide-bg" style="background:#0D1210"></div>
+      <div class="slide-content slide-vivo" style="--slide-titulo:#7CFF4F;--slide-texto:#F2EAD8;--slide-destaque:#7CFF4F">
+        <h1 class="slide-title">${inlineFormat(s.title)}</h1><div class="slide-body">${s.bodyHtml}</div>
+      </div>${opts?.comPosicionadas ? posicionadasHtml(s) : ''}`;
     const b = baseAtual();
     const soltas = (opts && opts.comPosicionadas) ? posicionadasHtml(s) : '';
     const capa = !!s.isTitleSlide;
@@ -1448,7 +1460,72 @@ ${corpo}
     }
   }
 
+  async function montarVivo(lista, imagens, titulo) {
+    const modelos = [];
+    for (const slide of lista) {
+      const titulo = slide.title || 'Slide';
+      if (slide.isTitleSlide) {
+        modelos.push({ tipo: 'capa', titulo, notas: slide.notas });
+        continue;
+      }
+      const inicio = modelos.length;
+      const itens = [];
+      const incluirTexto = () => {
+        while (itens.length) modelos.push({ tipo: 'roteiro', titulo, itens: itens.splice(0, 5) });
+      };
+      for (const bloco of slide.blocks) {
+        if (bloco.type === 'p' || bloco.type === 'ul') {
+          itens.push(...(bloco.items || [bloco.text]));
+          continue;
+        }
+        incluirTexto();
+        if (bloco.type === 'table') {
+          for (let i = 0; i < Math.max(1, bloco.rows.length); i += 6) {
+            modelos.push({ tipo: 'tabela', titulo, cabecalho: bloco.head, linhas: bloco.rows.slice(i, i + 6) });
+          }
+        } else if (bloco.type === 'cards') {
+          modelos.push({ tipo: 'cartoes', titulo, itens: bloco.items });
+        } else if (bloco.type === 'code') {
+          const linhas = (bloco.text || '').split('\n');
+          while (linhas.length) modelos.push({ tipo: 'terminal', titulo, linhas: linhas.splice(0, 12) });
+        } else if (bloco.type === 'img' && imagens[bloco.id]?.dataUrl) {
+          modelos.push({ tipo: 'midia', titulo, imagem: imagens[bloco.id].dataUrl });
+        } else if (bloco.type === 'diagrama') {
+          const imagem = await Icones.pngDiagrama(bloco, '#7CFF4F', '#F2EAD8');
+          if (imagem) modelos.push({ tipo: 'midia', titulo, imagem, proporcao: 1 / Icones.proporcaoDiagrama(bloco) });
+        }
+      }
+      incluirTexto();
+      const primeiro = modelos[inicio];
+      if (primeiro) primeiro.notas = slide.notas;
+    }
+    return window.SlidesVivos.gerar({ titulo, cliques: true, slides: modelos });
+
+  }
+
+  async function exportPptxVivo(button = els.pptxVivoBtn) {
+    if (!slides.length) return;
+    button.disabled = true;
+    try {
+      const blob = await montarVivo(slides, imageLibrary, titulo);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = sanitizeFilename(titulo) + ' (vivo).pptx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível gerar o PPTX animado.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function exportPptx() {
+    if (temaApresentacao === 'vivo') return exportPptxVivo(els.pptxBtn);
     if (!slides.length) { alert('Sem slides para exportar.'); return; }
     if (!window.PptxGenJS) { alert('A biblioteca de exportação PPTX não carregou.'); return; }
 
@@ -1472,7 +1549,8 @@ ${corpo}
 
   /* PPTX de um texto de slides sem abrir o editor — usado para salvar os
      slides no Google Drive. Carrega as imagens do material e a base atual. */
-  async function pptxBlob(texto) {
+  async function pptxBlob(texto, modelo) {
+    if (modelo === 'vivo') return montarVivo(parseSlides(texto), await Imagens.carregar(idsNoTexto(texto)), 'Slides');
     if (!window.PptxGenJS) throw new Error('A biblioteca de exportação PPTX não carregou.');
     await garantirBasePng();
     base = Storage.getBase();
@@ -1555,6 +1633,7 @@ ${corpo}
 
       slides.forEach((s, i) => {
         const slide = pptx.addSlide();
+        if (s.notas) slide.addNotes(s.notas);
         const capa = !!s.isTitleSlide;
         const m = mascoteDoSlide(s, i);
         const larguraUtil = 13.333 - 1.2 - (m ? 13.333 * (MASCOTE_COLUNA - 3) / 100 : 0);
@@ -1751,7 +1830,7 @@ ${corpo}
 
   function cartaoTema(sel, url, nome, dataset) {
     return `<button type="button" class="tema-card${sel ? ' sel' : ''}" ${dataset}
-      title="${escapeHtml(nome)}"><img src="${url}" alt=""><span>${escapeHtml(nome)}</span></button>`;
+      title="${escapeHtml(nome)}">${url.startsWith('data:') ? `<img src="${url}" alt="">` : url}<span>${escapeHtml(nome)}</span></button>`;
   }
 
   function renderTemas() {
@@ -1759,7 +1838,7 @@ ${corpo}
     const usandoImagem = b.origem === 'imagem';
     const prontos = (window.Temas ? Temas.LISTA : []).map(t => cartaoTema(
       !usandoImagem && b.tema === t.id,
-      Temas.previewUrl(t.id, false, null),
+      Temas.miniaturasModelo(t.id),
       t.nome,
       `data-tema="${t.id}"`,
     )).join('');
@@ -2075,6 +2154,7 @@ ${corpo}
       page: $('deck-page'),
       prev: $('deck-prev'),
       next: $('deck-next'),
+      pptxVivoBtn: $('deck-pptx-vivo'),
       pptxBtn: $('deck-pptx'),
       pdfBtn: $('deck-pdf'),
       sepBtn: $('deck-sep'),
@@ -2132,6 +2212,7 @@ ${corpo}
     els.next.addEventListener('click', () => { current++; renderStage(); });
     els.pdfBtn.addEventListener('click', exportPrint);
     els.pptxBtn.addEventListener('click', exportPptx);
+    els.pptxVivoBtn.addEventListener('click', () => exportPptxVivo());
     els.fechar.addEventListener('click', close);
 
     els.sepBtn.addEventListener('click', () => {
@@ -2297,6 +2378,8 @@ ${corpo}
     mostrarAba('preview');
     const o = opts || {};
     titulo = o.titulo || 'Slides';
+    temaApresentacao = o.tema || '';
+    els.pptxVivoBtn.hidden = temaApresentacao === 'vivo';
     onChange = o.onChange || null;
     await garantirBasePng();
     base = Storage.getBase();
@@ -2323,5 +2406,5 @@ ${corpo}
     onChange = null;
   }
 
-  return { open, close, parseSlides, exportPrint, exportPptx, pptxBlob, aplicarTema, usarImagemBase, baseInfo };
+  return { open, close, parseSlides, idsNoTexto, exportPrint, exportPptx, pptxBlob, aplicarTema, usarImagemBase, baseInfo };
 })();

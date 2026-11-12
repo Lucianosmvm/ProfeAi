@@ -298,5 +298,27 @@ window.Temas = (function () {
     };
   }
 
-  return { W, H, LISTA, get, desenho, svgCompleto, previewUrl, patchBase, acentoInfo, temMascote };
+  function miniaturasModelo(id) {
+    const tema = id === 'vivo' ? { capaCor: '#7CFF4F', corTitulo: '#7CFF4F', corTexto: '#F2EAD8' } : get(id);
+    if (!tema) return '';
+    const exemplo = (capa) => {
+      const titulo = capa ? 'Título da aula' : 'Título do slide';
+      const x = W * 0.19;
+      const y = H * (capa ? 0.47 : 0.30);
+      const corTitulo = capa ? tema.capaCor : tema.corTitulo;
+      const corTexto = capa ? tema.capaCor : tema.corTexto;
+      const exemploTexto = capa ? 'Disciplina e assunto' : '• Primeiro ponto';
+      const conteudo = `<text x="${x}" y="${y}" fill="${corTitulo}" font-family="Arial" font-weight="bold" font-size="${W * .055}">${titulo}</text>
+        <text x="${x}" y="${y + H * .13}" fill="${corTexto}" font-family="Arial" font-size="${W * .036}">${exemploTexto}</text>
+        ${capa ? '' : `<text x="${x}" y="${y + H * .25}" fill="${corTexto}" font-family="Arial" font-size="${W * .036}">• Segundo ponto</text>`}`;
+      const base = id === 'vivo' ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#0D1210"/><rect x="${W * .09}" y="${H * .15}" width="${W * .008}" height="${H * .7}" fill="#7CFF4F"/></svg>` : svgCompleto(id, null, capa, true);
+      const svg = base.replace('</svg>', conteudo + '</svg>');
+      const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      const nome = capa ? 'Capa' : 'Conteúdo';
+      return `<span class="tema-amostra"><img src="${url}" alt=""><small>${nome}</small></span>`;
+    };
+    return `<span class="tema-amostras">${exemplo(true)}${exemplo(false)}</span>`;
+  }
+
+  return { W, H, LISTA, get, desenho, svgCompleto, previewUrl, miniaturasModelo, patchBase, acentoInfo, temMascote };
 })();

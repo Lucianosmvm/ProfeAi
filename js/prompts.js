@@ -192,10 +192,12 @@ Como usar a referência:
     ].filter(Boolean).join('\n');
     const abertura = d.abertura === 'sim' || d.abertura === true;
     const dim = this.dimensao(d.carga);
+    const semExercicios = d.semExercicios || d.formatoAula === 'expositiva';
 
     return `Gere a AULA COMPLETA, pronta para ser ministrada: o CONTEÚDO em si que será ensinado. NÃO é um plano de aula, NÃO é um roteiro de instruções ao professor. É o material da aula — explicações, definições, exemplos, tabelas e atividades — desenvolvido para preencher todo o tempo da aula.
 
 - Duração total da aula: ${d.carga}
+${d.tempos ? `- Distribuição interna: ${d.tempos.abertura} min de abertura, ${d.tempos.conteudo} min de conteúdo e ${d.tempos.fechamento} min de fechamento.` : ''}
 ${vizinhas}
 
 O professor descreveu assim a aula que quer. Siga este pedido como escopo — o que ele pediu entra, o que ele não pediu fica de fora. Se o pedido trouxer disciplina, público ou tópicos, use-os; se não trouxer, deduza do próprio texto e siga em frente sem pedir esclarecimento:
@@ -208,8 +210,8 @@ Regras:
 - Divida a aula em SEÇÕES na ordem em que serão trabalhadas, com título temático, ex.: \`## Levantamento de Requisitos\`.
 - NADA DE TEMPO NO MATERIAL: não escreva minutos, horas, duração, "tempo estimado" nem cronograma — em título nenhum, no corpo nenhum, em tabela nenhuma. A duração serve só para você dimensionar o material; o aluno não vê relógio.
 - Em cada seção, ENTREGUE O CONTEÚDO de fato: explique o conceito de forma didática, com exemplos concretos do cotidiano e tabelas quando ajudarem. Escreva o material que o aluno vê/estuda — nada de "o professor deve...", nada de meta-instruções.
-- Inclua ao menos uma ATIVIDADE PRÁTICA para os alunos resolverem e uma VERIFICAÇÃO de aprendizagem (exercícios ou perguntas com respostas).
-- TAMANHO DO MATERIAL${dim ? ` — mínimos calculados para ${d.carga} de aula` : ''}: ${dim ? `${dim.secoes} seções de conteúdo, 2 exemplos concretos para cada conceito novo e ${dim.exercicios} exercícios somando a atividade prática e a verificação. São pisos: passe deles se o tema pedir, nunca fique abaixo.` : `dimensione a profundidade e a quantidade de exemplos e exercícios para preencher toda a aula (${d.carga}).`}
+- ${semExercicios ? 'Faça uma exposição com exemplos comentados. Exclua atividades, exercícios e perguntas para resposta dos alunos.' : 'Inclua uma atividade prática e uma verificação de aprendizagem.'}
+- TAMANHO DO MATERIAL${dim ? ` — mínimos calculados para ${d.carga} de aula` : ''}: ${dim ? `${dim.secoes} seções de conteúdo, 2 exemplos concretos para cada conceito novo${semExercicios ? '' : ` e ${dim.exercicios} exercícios somando a atividade prática e a verificação`}. São pisos: passe deles se o tema pedir, nunca fique abaixo.` : `dimensione a profundidade e a quantidade de exemplos${semExercicios ? '' : ' e exercícios'} para preencher toda a aula (${d.carga}).`}
 - ${abertura ? 'Esta é a abertura da unidade: comece apresentando o tema novo e situando o aluno no percurso do curso.' : (d.aulaanterior ? 'Comece retomando em poucas linhas o que foi visto na aula anterior, citando-a pelo título.' : 'Comece retomando em poucas linhas a base necessária para o tema.')}
 - Termine ${d.aulaproxima ? 'conectando com a próxima aula, citando-a pelo título' : 'com uma síntese e uma ponte para o próximo tema'}.${vizinhas ? `
 - CONTINUIDADE: as seções listadas acima são o que a turma JÁ viu (aula anterior) e o que ainda vai ver (próxima aula). Trate o que já foi dado como conhecido — retome em uma frase, não reensine — e não entre no conteúdo reservado à próxima aula. A retomada e a ponte final citam essas aulas pelo título, nunca temas inventados.` : ''}${this.blocoAdaptacao(d)}`;
@@ -356,7 +358,7 @@ MASCOTE: os slides têm um mascote ao lado do texto. Em cada slide de conteúdo,
 /* Formato que o editor de slides (js/slides.js) lê: separa os slides pelo
    `---` e toma a PRIMEIRA LINHA do bloco como título. Qualquer desvio vira
    slide errado — por isso as regras são literais. */
-Prompts.formatoSlides = d => `FORMATO DE SAÍDA — siga ao pé da letra, o texto vai direto para um gerador de slides:
+Prompts.formatoSlides = d => `${d?.notasProfessor ? 'Em cada slide, acrescente uma linha separada começando com [NOTAS DO PROFESSOR] e uma orientação breve para o apresentador.\n' : ''}FORMATO DE SAÍDA — siga ao pé da letra, o texto vai direto para um gerador de slides:
 - Separe CADA slide com uma linha contendo APENAS três hifens: \`---\`
 - A PRIMEIRA LINHA de cada slide é o título dele, em texto puro. Sem \`#\`, sem \`##\`, sem numeração, sem asteriscos, sem dois-pontos no fim.
 - O corpo do slide vem nas linhas seguintes.

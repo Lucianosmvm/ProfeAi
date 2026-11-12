@@ -66,6 +66,12 @@ Como funciona:
 - O token do Google dura 1 hora. Quando expira, aparece **Reconectar** no topo: um clique e as mudanças pendentes seguem para o Drive.
 - Editar o arquivo direto no Drive não volta para o app — o app é a fonte, e a próxima edição feita nele substitui o arquivo.
 
+## Modelos e preferências da turma
+
+Escolha **Animado · estilo VPN** na galeria para usar a prévia escura e baixar o PowerPoint com revelação por clique. Ao salvar essa apresentação no Drive, o app envia o PPTX para preservar os efeitos.
+
+Em **Preferências da turma e divisão do tempo**, informe a UC e a turma para salvar ou carregar duração, formato expositivo, exercícios, notas do professor e densidade dos slides. A divisão mostra os minutos de abertura, conteúdo e fechamento antes da geração.
+
 ## Formato dos slides
 
 O editor de slides (`js/slides.js`) separa os slides por uma linha com `---` e lê a **primeira linha** de cada bloco como título:
@@ -87,7 +93,7 @@ Parágrafo com **negrito**.
 
 Um bloco só com título vira slide de capa. Linhas em branco separam os blocos dentro do slide (lista, parágrafo, tabela, bloco de código). O prompt de geração já entrega nesse formato — se algum slide sair torto, dá para corrigir no próprio editor, ou usar **✂️ Separar slides** quando as quebras `---` vierem faltando.
 
-Imagens entram como um bloco próprio, `![id x=43 y=46 w=30 k=ab12]` — `x`, `y` e `w` em % do slide. Você não escreve isso à mão: o botão **➕ Adicionar imagem** insere a tag, e arrastar ou redimensionar na preview reescreve os números. As imagens ficam no **IndexedDB** do navegador (`js/imagens.js`), não no localStorage — em base64 elas estourariam a cota que o histórico inteiro divide. Por isso **não entram no backup `.json`**: ao restaurar um backup em outro PC, os slides voltam com o aviso de imagem não encontrada e é preciso enviá-las de novo.
+Imagens entram como um bloco próprio, `![id x=43 y=46 w=30 k=ab12]` — `x`, `y` e `w` em % do slide. Você não escreve isso à mão: o botão **➕ Adicionar imagem** insere a tag, e arrastar ou redimensionar na preview reescreve os números. As imagens ficam no **IndexedDB** do navegador (`js/imagens.js`), não no localStorage — em base64 elas estourariam a cota que o histórico inteiro divide. O backup JSON inclui as imagens disponíveis usadas nos slides salvos. Na importação, o app mostra a quantidade de materiais e imagens antes de mesclar os dados.
 
 ## Publicar no GitHub Pages
 

@@ -416,10 +416,64 @@
     r.addEventListener('change', () => setModoForm(r.value));
   });
 
+  const camposPerfil = ['carga', 'formatoAula', 'semExercicios', 'notasProfessor', 'slidesDetalhados', 'tempoAbertura', 'tempoFechamento'];
+  const formPerfil = $('#form-aula');
+  function lerPerfilAula() {
+    return Object.fromEntries(camposPerfil.map(nome => {
+      const campo = formPerfil.elements[nome];
+      return [nome, campo.type === 'checkbox' ? campo.checked : campo.value];
+    }));
+  }
+  function calcularTempos(perfil) {
+    const total = Prompts.minutos(perfil.carga);
+    if (!Number.isFinite(total) || total < 1) return null;
+    const sugerido = Math.floor(total * .075);
+    const abertura = perfil.tempoAbertura === '' ? sugerido : Number(perfil.tempoAbertura);
+    const fechamento = perfil.tempoFechamento === '' ? sugerido : Number(perfil.tempoFechamento);
+    if (!Number.isInteger(abertura) || !Number.isInteger(fechamento) || abertura < 0 || fechamento < 0 || abertura + fechamento >= total) return null;
+    return { abertura, conteudo: total - abertura - fechamento, fechamento };
+  }
+  function mostrarTempos() {
+    const t = calcularTempos(lerPerfilAula());
+    $('#aula-tempos').textContent = t
+      ? `Abertura ${t.abertura} min · Conteúdo ${t.conteudo} min · Fechamento ${t.fechamento} min`
+      : 'Informe a duração para calcular o tempo disponível.';
+  }
+  function chavePerfil() {
+    const turma = formPerfil.elements.turmaPerfil.value.trim().toLowerCase();
+    const uc = formPerfil.elements.uc.value.trim().toLowerCase();
+    return turma ? JSON.stringify([uc, turma]) : '';
+  }
+  formPerfil.addEventListener('input', mostrarTempos);
+  $('#perfil-salvar').addEventListener('click', () => {
+    const chave = chavePerfil();
+    if (!chave) { alert('Informe o nome da turma.'); return; }
+    const perfil = lerPerfilAula();
+    if (!calcularTempos(perfil)) { alert('Revise a duração e a divisão do tempo.'); return; }
+    Storage.setPerfisAula({ ...Storage.getPerfisAula(), [chave]: perfil });
+    alert('Preferências da turma salvas.');
+  });
+  $('#perfil-carregar').addEventListener('click', () => {
+    const perfil = Storage.getPerfisAula()[chavePerfil()];
+    if (!perfil) { alert('Informe a UC e a turma usadas ao salvar as preferências.'); return; }
+    for (const nome of camposPerfil) {
+      const campo = formPerfil.elements[nome];
+      if (campo.type === 'checkbox') campo.checked = Boolean(perfil[nome]);
+      else campo.value = perfil[nome] ?? '';
+    }
+    mostrarTempos();
+  });
+
   $('#form-aula').addEventListener('submit', e => {
     e.preventDefault();
     const params = formToObj(e.target);
     const tipo = params.tipo || 'aula';
+    if (tipo === 'aula') {
+      const perfil = lerPerfilAula();
+      const tempos = calcularTempos(perfil);
+      if (!tempos) { alert('Informe uma duração válida e reserve pelo menos um minuto para o conteúdo.'); return; }
+      Object.assign(params, perfil, { tempos });
+    }
     delete params.tipo;
 
     if (tipo !== 'aula') {
@@ -879,7 +933,7 @@
     if (!box.hidden) { box.hidden = true; return; }
     const o = Storage.getSlidesOpts();
     $('#slides-min').value = o.minSlides;
-    $('#slides-densidade').value = o.densidade;
+    $('#slides-densidade').value = state.current?.params?.slidesDetalhados ? 'detalhado' : o.densidade;
     // Se a base aplicada não é mais a de um estilo pronto (o professor montou a
     // dele ou pôs uma imagem), o cartão marcado é o "minha base".
     const info = Deck.baseInfo();
@@ -903,7 +957,7 @@
     if (!box) return;
     const prontos = (window.Temas ? Temas.LISTA : []).map(t => cartaoEstilo(
       temaEscolhido === t.id,
-      `<img src="${Temas.previewUrl(t.id, false, null)}" alt="">`,
+      `${Temas.miniaturasModelo(t.id)}`,
       t.nome,
       'Fundo profissional com capa em gradiente',
       `data-tema="${t.id}"`,
@@ -922,7 +976,10 @@
       'Usa uma imagem 16:9 sua como fundo de todos os slides',
       'data-tema="imagem"',
     );
-    box.innerHTML = prontos + manter + imagem;
+    const vivo = cartaoEstilo(temaEscolhido === 'vivo',
+      Temas.miniaturasModelo('vivo'), 'Animado · estilo VPN', 'PowerPoint com revelação por clique', 'data-tema="vivo"');
+    box.innerHTML = vivo + prontos + manter + imagem
+      + (temaEscolhido === 'vivo' ? '<details class="tema-demo"><summary>Ver revelação por clique</summary><p>Os tópicos aparecem um de cada vez no PowerPoint.</p><details><summary>Próximo tópico</summary><p>O próximo clique revela o conteúdo seguinte.</p></details></details>' : '');
   }
 
   $('#slides-temas').addEventListener('click', e => {
@@ -950,6 +1007,7 @@
       minSlides: Math.min(60, Math.max(4, Number.isFinite(n) ? n : 14)),
       densidade: $('#slides-densidade').value,
       tema: temaEscolhido,
+      modeloSlide: temaEscolhido,
     };
     Storage.setSlidesOpts(opts);
     return opts;
@@ -959,7 +1017,7 @@
     const btn = $('#slides-gerar');
     // O estilo é aplicado antes de gerar: quando o editor abrir, a preview já
     // sai com o fundo certo.
-    if (temaEscolhido && temaEscolhido !== 'atual') {
+    if (temaEscolhido && !['atual', 'vivo'].includes(temaEscolhido)) {
       btn.disabled = true;
       await Deck.aplicarTema(temaEscolhido);
       btn.disabled = false;
@@ -986,7 +1044,7 @@
       origemId: src.id || '',
       // Quantidade e densidade escolhidas pelo professor; ficam salvas no
       // histórico para o "Gerar novamente" repetir a mesma configuração.
-      ...(target === 'slides' ? lerSlidesOpts() : {}),
+      ...(target === 'slides' ? { ...lerSlidesOpts(), notasProfessor: p.notasProfessor } : {}),
     };
     runGeneration(
       target,
@@ -1732,14 +1790,19 @@
   });
 
   /* ===== Backup ===== */
-  $('#btn-export').addEventListener('click', () => {
+  $('#btn-export').addEventListener('click', async () => {
     const data = Storage.exportData();
+    const ids = [...new Set(data.history.filter(item => item.tipo === 'slides')
+      .flatMap(item => Deck.idsNoTexto(item.conteudo || '')))];
+    data.imagens = Object.values(await Imagens.carregar(ids));
+    data.version = 2;
+    if (data.imagens.length < ids.length && !confirm(`${ids.length - data.imagens.length} imagens não estão disponíveis neste navegador. Baixar o backup com as imagens disponíveis?`)) return;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `professor-plus-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   });
 
   $('#btn-import').addEventListener('click', () => $('#import-file').click());
@@ -1749,8 +1812,12 @@
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      const n = Array.isArray(data.history) ? data.history.length : 0;
-      if (confirm(`Importar backup com ${n} ${n === 1 ? 'material' : 'materiais'}? Serão mesclados ao histórico atual (sem apagar o que já existe).`)) {
+      if (data?.app !== 'professor-plus' || !Array.isArray(data.history)) throw new Error('backup inválido');
+      const imagens = data.imagens ?? [];
+      Imagens.validarBackup(imagens);
+      const n = data.history.length;
+      if (confirm(`Importar backup com ${n} ${n === 1 ? 'material' : 'materiais'} e ${imagens.length} imagens? Serão mesclados ao histórico atual (sem apagar o que já existe).`)) {
+        await Imagens.restaurarBackup(imagens);
         Storage.importData(data, { merge: true });
         loadConfig();
         alert('✅ Backup importado!');
@@ -1879,6 +1946,7 @@
        editor tem um campo de texto — o que for ajustado lá volta para cá. */
     Deck.open(c.conteudo, {
       titulo: c.titulo || 'Slides',
+      tema: c.params?.modeloSlide,
       onChange: texto => {
         c.conteudo = texto;
         c.conteudoHtml = null;

@@ -366,6 +366,9 @@ const Storage = {
 
   /* ===== Backup (export/import) ===== */
   /* A chave de API NÃO é incluída de propósito — o arquivo pode ser compartilhado. */
+  getPerfisAula() { return this._lerLocal('profe_perfis_aula', {}); },
+  setPerfisAula(perfis) { localStorage.setItem('profe_perfis_aula', JSON.stringify(perfis)); },
+
   exportData() {
     return {
       app: 'professor-plus',
@@ -379,12 +382,16 @@ const Storage = {
       agenda: this.getAgenda(),
       base: this.getBase(),
       referencias: this.getReferencias(),
+      perfisAula: this.getPerfisAula(),
     };
   },
 
   importData(data, { merge = true } = {}) {
     if (!data || data.app !== 'professor-plus') {
       throw new Error('não é um backup do Professor+');
+    }
+    if (data.perfisAula && typeof data.perfisAula === 'object' && !Array.isArray(data.perfisAula)) {
+      this.setPerfisAula({ ...(merge ? this.getPerfisAula() : {}), ...data.perfisAula });
     }
     if (typeof data.nome === 'string') this.setNome(data.nome);
     if (data.provider) this.setProvider(data.provider);

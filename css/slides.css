@@ -839,3 +839,24 @@
   .base-nota { display: none; }
   .base-rodape .deck-btn { flex: 1; min-height: 44px; }
 }
+
+.slide-content.slide-vivo {
+  border-left: 5px solid #7cff4f;
+  padding-left: 22px;
+  color: #f2ead8;
+}
+.slide-vivo .slide-title { color: #7cff4f; }
+.slide-vivo .slide-body { color: #f2ead8; }
+.tema-demo { grid-column: 1 / -1; }
+.tema-demo p { margin: .4rem 0; }
+
+/* Prévias dos layouts que compõem cada modelo. */
+.tema-card .tema-amostras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  white-space: normal;
+}
+.tema-card .tema-amostra { display: grid; gap: 2px; min-width: 0; }
+.tema-card .tema-amostra small { font-size: .68rem; text-align: center; }

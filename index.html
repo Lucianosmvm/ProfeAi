@@ -158,6 +158,21 @@
             </label>
           </div>
           <p class="form-hint" id="aula-agenda-hint" hidden></p>
+          <details class="form-avancado" data-so="aula">
+            <summary>Preferências da turma e divisão do tempo</summary>
+            <label>Turma <input name="turmaPerfil" placeholder="Ex.: Técnico noturno"></label>
+            <label>Formato da aula
+              <select name="formatoAula"><option value="">Com prática e revisão</option><option value="expositiva">Expositiva</option></select>
+            </label>
+            <label><input type="checkbox" name="semExercicios"> Sem exercícios</label>
+            <label><input type="checkbox" name="notasProfessor"> Notas do professor nos slides</label>
+            <label><input type="checkbox" name="slidesDetalhados"> Slides detalhados</label>
+            <label>Abertura (min) <input name="tempoAbertura" type="number" min="0" step="1" placeholder="Automático"></label>
+            <label>Fechamento (min) <input name="tempoFechamento" type="number" min="0" step="1" placeholder="Automático"></label>
+            <p id="aula-tempos" class="form-hint" aria-live="polite"></p>
+            <button type="button" class="btn-link" id="perfil-carregar">Carregar preferências</button>
+            <button type="button" class="btn-link" id="perfil-salvar">Salvar preferências</button>
+          </details>
 
           <div class="grid-2" data-so="slides">
             <label>Quantidade de slides
@@ -462,6 +477,7 @@
       <button type="button" class="deck-btn" id="deck-base-btn" title="Base do slide"><svg class="ic"><use href="#i-palette"/></svg><span class="lbl">Base do slide</span></button>
       <button type="button" class="deck-btn" id="deck-sep" title="Separar slides"><svg class="ic"><use href="#i-scissors"/></svg><span class="lbl">Separar slides</span></button>
       <button type="button" class="deck-btn" id="deck-pptx" title="Exportar PPTX"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">PPTX</span></button>
+      <button type="button" class="deck-btn" id="deck-pptx-vivo" title="Exportar PowerPoint com animações"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">PPTX animado</span></button>
       <button type="button" class="deck-btn primary" id="deck-pdf" title="Exportar / Imprimir PDF"><svg class="ic"><use href="#i-printer"/></svg><span class="lbl">PDF</span></button>
     </header>
 
@@ -618,6 +634,8 @@
   <script src="js/vendor/pptxgen.bundle.js"></script>
   <script src="js/icones.js"></script>
   <script src="js/temas.js"></script>
+  <script src="js/vendor/jszip.min.js"></script>
+  <script src="js/slides-vivos.js"></script>
   <script src="js/slides.js"></script>
   <script src="js/avaliacao.js"></script>
   <script src="js/ajuste.js"></script>
