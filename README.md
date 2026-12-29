@@ -7,18 +7,19 @@ Plataforma web para professores gerarem a **aula** com IA — e, a partir dela, 
 ## O fluxo
 
 1. **⚙️ Configurações** — cole a chave da API (uma vez só).
-2. **📚 Gerar Aula** — três campos: a UC (opcional), a duração da aula e um texto livre descrevendo a aula que você quer. Se precisar, marque também a **adaptação inclusiva**.
+2. **📚 Gerar Aula** — um texto livre descrevendo a aula, a duração e a UC (opcional). O resto (turma, tempo, referência, **adaptação inclusiva**) fica recolhido em **Mais opções**.
 3. Na aula pronta, um clique gera **📝 Atividade**, **📄 Prova** e **📽️ Slides** — coerentes com a aula e já com a mesma adaptação.
 
 ## Funcionalidades
 
 - 📚 **Aula Completa** — descreva a aula em texto livre (disciplina, tema, tópicos, público, o que quiser — ou cole o bloco do PDT) e receba o conteúdo pronto para ministrar, dividido em seções temáticas e dimensionado para a duração informada
 - ♿ **Adaptação inclusiva na origem** — marque TDAH, dislexia, TEA, baixa visão e outras necessidades no formulário da aula: a aula já sai adaptada, e a atividade, a prova e os slides gerados a partir dela também
+- 🌱 **Pensado para iniciantes** — a aula parte do zero: cada conceito vem com pergunta do dia a dia, comparação, nome técnico, exemplo resolvido, erro comum e checagem rápida
 - 📝 **Atividade** — exercícios variados com gabarito comentado
 - 📄 **Prova** — prova formal com cabeçalho, pontuação e gabarito separado
 - 📽️ **Slides** — a aula vira apresentação com um clique, já no formato do **Gerador de Slides** (o gerador está embutido aqui). Abre um editor com preview slide a slide: ajuste o texto e veja a mudança na hora, depois exporte em **PPTX** (PowerPoint, editável) ou **PDF**
-- 🖼️ **Imagens nos slides** — envie imagens, clique para inserir no slide e depois **arraste e redimensione** direto na preview. A posição fica gravada no próprio texto, e as imagens vão para o PDF e o PPTX
-- 🎨 **Base do slide** — monte seu template sem sair do app: cor de fundo, cor de destaque, uma forma (faixa lateral, barra no topo, bloco no canto, diagonais ou hachura) e as cores do título e do texto. Enquanto monta, as **áreas do título e do conteúdo aparecem tracejadas**, para você não colocar forma nenhuma em cima do texto. Também dá para usar uma imagem sua como fundo. A base vale para todos os slides e vai junto no PDF e no PPTX
+- 🖼️ **Fotos automáticas** — a IA pede a foto e o app busca no Wikimedia Commons (sem chave, com o crédito do autor no slide). Não gostou? **Trocar imagem** ou **Tirar imagem** embaixo da preview. Também dá para enviar as suas e **arrastar e redimensionar** na preview
+- 🎨 **Visual dos slides** — três estilos de cartões (azul, verde, escuro) e o Animado; os outros temas e o editor de base (cores, formas, imagem de fundo) ficam recolhidos. O visual escolhido vale para todos os slides e vai junto no PDF e no PPTX
 - ✏️ **Editar antes de exportar** — ajuste o resultado direto na tela; edições entram no PDF, Word e cópia
 - 📅 **Agenda** — marque os dias de cada UC no calendário e gere a aula de cada dia. A aula fica presa à data, e a aula anterior e a próxima já vêm preenchidas — é o que garante a progressão entre as aulas
 - 📂 **Histórico** — tudo fica salvo no navegador (IndexedDB, sem limite de itens), agrupado por UC; duplique e adapte para outra turma
@@ -68,7 +69,7 @@ Como funciona:
 
 ## Modelos e preferências da turma
 
-Escolha **Animado · estilo VPN** na galeria para usar a prévia escura e baixar o PowerPoint com revelação por clique. Ao salvar essa apresentação no Drive, o app envia o PPTX para preservar os efeitos.
+Escolha **Animado** em **Visual dos slides** para usar a prévia escura e baixar o PowerPoint com revelação por clique. Ao salvar essa apresentação no Drive, o app envia o PPTX para preservar os efeitos.
 
 Em **Preferências da turma e divisão do tempo**, informe a UC e a turma para salvar ou carregar duração, formato expositivo, exercícios, notas do professor e densidade dos slides. A divisão mostra os minutos de abertura, conteúdo e fechamento antes da geração.
 
@@ -93,7 +94,23 @@ Parágrafo com **negrito**.
 
 Um bloco só com título vira slide de capa. Linhas em branco separam os blocos dentro do slide (lista, parágrafo, tabela, bloco de código). O prompt de geração já entrega nesse formato — se algum slide sair torto, dá para corrigir no próprio editor, ou usar **✂️ Separar slides** quando as quebras `---` vierem faltando.
 
-Imagens entram como um bloco próprio, `![id x=43 y=46 w=30 k=ab12]` — `x`, `y` e `w` em % do slide. Você não escreve isso à mão: o botão **➕ Adicionar imagem** insere a tag, e arrastar ou redimensionar na preview reescreve os números. As imagens ficam no **IndexedDB** do navegador (`js/imagens.js`), não no localStorage — em base64 elas estourariam a cota que o histórico inteiro divide. O backup JSON inclui as imagens disponíveis usadas nos slides salvos. Na importação, o app mostra a quantidade de materiais e imagens antes de mesclar os dados.
+Recursos visuais (a IA já usa; também dá para escrever à mão):
+
+| Escreva | Vira |
+| --- | --- |
+| `[imagem: ethernet cable \| Cabo de rede]` | foto ao lado (termo em inglês, legenda) |
+| `[icone: rede]`, `[icone: logo-python]` | ícone do título ou logo de tecnologia |
+| `- [icone: usuario] **Título** — texto` | cartão com ícone |
+| `[capitulo: Capítulo 2]`, `[subtitulo: …]`, `[etiquetas: a \| b]` | textos da capa |
+| `1. **Título** — texto` | etapa numerada |
+| `> pergunta` | pergunta em destaque |
+| `[comparar]` + 2 ou 3 blocos `**Título**` com lista | colunas lado a lado |
+| ```` ```python ola.py {2} ```` | código com nome do arquivo e linha 2 realçada |
+| ```` ```saida ```` | janela "Resultado na tela" |
+
+O texto cresce ou encolhe até caber no slide. No PowerPoint, `js/medida.js` mede cada texto antes de posicionar o próximo, para um não ficar por cima do outro.
+
+Imagens enviadas por você entram como um bloco próprio, `![id x=43 y=46 w=30 k=ab12]` — `x`, `y` e `w` em % do slide. Você não escreve isso à mão: o botão **➕ Adicionar imagem** insere a tag, e arrastar ou redimensionar na preview reescreve os números. As imagens ficam no **IndexedDB** do navegador (`js/imagens.js`), não no localStorage — em base64 elas estourariam a cota que o histórico inteiro divide. O backup JSON inclui as imagens disponíveis usadas nos slides salvos. Na importação, o app mostra a quantidade de materiais e imagens antes de mesclar os dados.
 
 ## Publicar no GitHub Pages
 

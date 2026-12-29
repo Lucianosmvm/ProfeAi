@@ -120,7 +120,8 @@ function moldura(m, s, i, total, herdado) {
 function titulo(m, texto, y = 0.95) {
   if (!texto) return 0;
   m.texto(runs(texto, {}, COR.verde), {
-    x: 0.55, y, w: W - 1.1, h: 0.85, fontFace: TIT, fontSize: 34, color: COR.texto, margin: 0, valign: "middle",
+    x: 0.55, y, w: W - 1.1, h: 0.85, fontFace: TIT,
+    fontSize: Medida.maiorQueCabe(34, 16, (pt) => Medida.altura(texto, W - 1.1, pt, TIT) <= 0.85), color: COR.texto, margin: 0, valign: "middle",
   }, { passo: 0, efeito: "subir" });
   return y + 0.95;
 }
@@ -156,7 +157,8 @@ const MODELOS = {
       margin: 0, valign: "middle", glow: { size: 14, opacity: 0.35, color: COR.verde } }, { passo: 0, efeito: "zoom", atraso: 150 });
     const x = num !== "" ? 4.9 : 0.9;
     m.forma(S.rect, { x: x, y: 4.62, w: 1.6, h: 0.09, fill: { color: COR.verde }, line: { type: "none" } }, { passo: 0, efeito: "wipe" });
-    m.texto(runs(s.titulo, {}, COR.verde), { x, y: 2.15, w: W - x - 0.7, h: 2.4, fontFace: TIT, fontSize: num !== "" ? 54 : 60,
+    m.texto(runs(s.titulo, {}, COR.verde), { x, y: 2.15, w: W - x - 0.7, h: 2.4, fontFace: TIT,
+      fontSize: Medida.maiorQueCabe(num !== "" ? 54 : 60, 24, (pt) => Medida.altura(s.titulo, W - x - 0.7, pt, TIT) <= 2.4),
       color: COR.texto, margin: 0, valign: "bottom" }, { passo: 0, efeito: "subir" });
     if (s.subtitulo) m.texto(runs(s.subtitulo), { x, y: 4.85, w: W - x - 0.7, h: 1.0, fontFace: CORPO, fontSize: 22, color: COR.apagado,
       margin: 0, valign: "top" }, { passo: 0, efeito: "fade" });
@@ -180,19 +182,28 @@ const MODELOS = {
   roteiro(m, s) {
     const y0 = titulo(m, s.titulo);
     const itens = s.itens || [];
-    const h = Math.min(0.78, (H - y0 - 0.9) / itens.length);
+    // A altura de cada item sai do texto medido: com altura fixa, o item de
+    // várias linhas passava por cima do seguinte.
+    const larg = s.atual != null ? W - 3.4 : W - 1.8;
+    const VAO = 0.12;
+    const alturas = (pt) => itens.map((t) => Math.max(0.5, Medida.altura(t, larg - 1.3, pt, CORPO, 'marcas') + 0.16));
+    const soma = (hs) => hs.reduce((a, b) => a + b + VAO, 0);
+    const tam = Medida.maiorQueCabe(20, 11, (pt) => soma(alturas(pt)) <= H - y0 - 0.8);
+    const hs = alturas(tam);
+    let y = y0 + 0.1;
     itens.forEach((t, k) => {
       const atual = k === s.atual;
-      const y = y0 + 0.1 + k * h;
+      const h = hs[k];
       const passo = s.atual != null ? 0 : "+";
-      m.forma(S.roundRect, { x: 0.9, y, w: W - 3.4, h: h - 0.12, rectRadius: 0.1,
+      m.forma(S.roundRect, { x: 0.9, y, w: larg, h, rectRadius: 0.1,
         fill: { color: atual ? COR.verde : COR.painel, transparency: atual ? 86 : 0 },
         line: { color: atual ? COR.verde : COR.borda, width: atual ? 2 : 1 } }, { passo, efeito: "direita" });
-      m.texto(String(k + 1).padStart(2, "0"), { x: 1.05, y, w: 0.9, h: h - 0.12, fontFace: MONO, fontSize: 22, bold: true,
+      m.texto(String(k + 1).padStart(2, "0"), { x: 1.05, y, w: 0.8, h, fontFace: MONO, fontSize: Math.min(22, tam + 2), bold: true,
         color: atual ? COR.verde : COR.apagado, valign: "middle", margin: 0 }, { passo: "=", efeito: "direita" });
-      m.texto(runs(t, {}, COR.verde), { x: 1.95, y, w: W - 4.6, h: h - 0.12, fontFace: atual ? TIT : CORPO, fontSize: atual ? 22 : 20,
+      m.texto(runs(t, {}, COR.verde), { x: 1.95, y, w: larg - 1.2, h, fontFace: CORPO, bold: atual, fontSize: tam,
         color: atual ? COR.texto : (s.atual != null ? COR.apagado : COR.texto), valign: "middle", margin: 0 }, { passo: "=", efeito: "direita" });
-      if (atual) pilula(m, { x: W - 3.35, y: y + (h - 0.12 - 0.42) / 2, texto: "agora", tipo: "ok", tam: 11 }, { passo: m.cliques ? 1 : 0, efeito: "zoom" });
+      if (atual) pilula(m, { x: W - 2.35, y: y + (h - 0.42) / 2, texto: "agora", tipo: "ok", tam: 11 }, { passo: m.cliques ? 1 : 0, efeito: "zoom" });
+      y += h + VAO;
     });
   },
 
@@ -223,28 +234,35 @@ const MODELOS = {
     const larg = s.larguras || Array(nCol).fill(1);
     const totalW = W - 1.8;
     const ws = larg.map((l) => (l / larg.reduce((a, b) => a + b, 0)) * (totalW - 0.4));
-    const rh = Math.min(0.62, (H - y0 - 1.6) / (linhas.length + 1));
-    let y = janela(m, { x: 0.9, y: y0 + 0.05, w: totalW, h: (linhas.length + 1) * rh + 0.8, rotulo: s.janela || "tabela" }, { passo: 0, efeito: "fade" });
-    const linha = (cells, yy, estilo, a) => {
+    // Cada linha tem a altura da sua célula mais alta.
+    const alturaLinha = (cells, pt, mono) => Math.max(0.42, ...cells.map((t, k) =>
+      Medida.altura(t, ws[k] - 0.2, pt, (k === 0 && s.mono !== false) || mono ? MONO : CORPO, 'marcas') + 0.14));
+    const todas = (pt) => [cab.length ? alturaLinha(cab, Math.min(14, pt), true) : 0, ...linhas.map((l) => alturaLinha(l, pt))];
+    const tam = Medida.maiorQueCabe(17, 9, (pt) => todas(pt).reduce((a, b) => a + b, 0) <= H - y0 - 1.5);
+    const alts = todas(tam);
+    let y = janela(m, { x: 0.9, y: y0 + 0.05, w: totalW, h: alts.reduce((a, b) => a + b, 0) + 0.7, rotulo: s.janela || "tabela" }, { passo: 0, efeito: "fade" });
+    const linha = (cells, yy, rh, estilo, a) => {
       let x = 1.1;
       cells.forEach((t, k) => {
-        m.texto(runs(t, {}, estilo.destaque || COR.amarelo), { x, y: yy, w: ws[k], h: rh, fontFace: k === 0 || estilo.mono ? MONO : CORPO,
-          fontSize: estilo.tam || 17, bold: !!estilo.negrito, color: estilo.cor || COR.texto, valign: "middle", margin: [0, 6, 0, 6] },
+        m.texto(runs(t, {}, estilo.destaque || COR.amarelo), { x, y: yy, w: ws[k], h: rh, fontFace: (k === 0 && s.mono !== false) || estilo.mono ? MONO : CORPO,
+          fontSize: estilo.tam || tam, bold: !!estilo.negrito, color: estilo.cor || COR.texto, valign: "middle", margin: [0, 6, 0, 6] },
         k === 0 ? a : { ...a, passo: "=" });
         x += ws[k];
       });
     };
     if (cab.length) {
-      linha(cab, y, { cor: COR.verde, negrito: true, mono: true, tam: 14 }, { passo: 0, efeito: "fade" });
+      const rh = alts[0];
+      linha(cab, y, rh, { cor: COR.verde, negrito: true, mono: true, tam: Math.min(14, tam) }, { passo: 0, efeito: "fade" });
       m.forma(S.line, { x: 1.1, y: y + rh, w: totalW - 0.4, h: 0, line: { color: COR.borda, width: 1 } }, { passo: "=", efeito: "wipe" });
       y += rh;
     }
     linhas.forEach((l, k) => {
       const tipo = s.realce && s.realce.linha === k ? s.realce.tipo || "ok" : null;
+      const rh = alts[k + 1];
       const a = { passo: s.passoAPasso === false ? 0 : "+", efeito: "direita" };
       if (tipo) m.forma(S.rect, { x: 1.0, y: y + 0.03, w: totalW - 0.2, h: rh - 0.06, fill: { color: cor(tipo), transparency: 80 },
         line: { color: cor(tipo), width: 1.5 } }, a);
-      linha(l, y, { cor: tipo === "erro" ? COR.vermelho : COR.texto }, tipo ? { ...a, passo: "=" } : a);
+      linha(l, y, rh, { cor: tipo === "erro" ? COR.vermelho : COR.texto }, tipo ? { ...a, passo: "=" } : a);
       y += rh;
     });
   },
@@ -267,9 +285,11 @@ const MODELOS = {
         glow: { size: 8, opacity: 0.3, color: c } }, a);
       m.forma(S.rect, { x: x + 0.3, y: y + 0.32, w: 0.55, h: 0.07, fill: { color: c }, line: { type: "none" } }, { passo: "=", efeito: "wipe" });
       if (it.pilula) pilula(m, { x: x + cw - Math.max(1.1, 0.13 * it.pilula.length + 0.45) - 0.25, y: y + 0.18, texto: it.pilula, tipo: it.estado || "info", tam: 12 }, { passo: "=", efeito: "fade" });
-      m.texto(runs(it.titulo, {}, c), { x: x + 0.3, y: y + 0.5, w: cw - 0.6, h: 0.75, fontFace: TIT, fontSize: cw > 4 ? 26 : 22, color: c,
+      m.texto(runs(it.titulo, {}, c), { x: x + 0.3, y: y + 0.5, w: cw - 0.6, h: 0.75, fontFace: TIT,
+        fontSize: Medida.maiorQueCabe(cw > 4 ? 26 : 22, 11, (pt) => Medida.altura(it.titulo, cw - 0.6, pt, TIT) <= 0.75), color: c,
         valign: "middle", margin: 0 }, { passo: "=", efeito: "subir" });
-      if (it.texto) m.texto(runs(it.texto), { x: x + 0.3, y: y + 1.25, w: cw - 0.6, h: ch - 1.4, fontFace: CORPO, fontSize: cw > 4 ? 18 : 16,
+      if (it.texto) m.texto(runs(it.texto), { x: x + 0.3, y: y + 1.25, w: cw - 0.6, h: ch - 1.4, fontFace: CORPO,
+        fontSize: Medida.maiorQueCabe(cw > 4 ? 18 : 16, 9, (pt) => Medida.altura(it.texto, cw - 0.6, pt, CORPO, 'marcas') <= ch - 1.4),
         color: COR.texto, valign: "top", margin: 0 }, { passo: "=", efeito: "fade" });
       if (s.entre && col < porLinha - 1 && k < itens.length - 1)
         m.texto(s.entre, { x: x + cw, y: y + ch / 2 - 0.4, w: gap, h: 0.8, fontFace: TIT, fontSize: 30, color: COR.apagado,

@@ -11,6 +11,7 @@ const Storage = {
     base: 'profe_slide_base',
     referencias: 'profe_referencias',
     slidesOpts: 'profe_slides_opts',
+    visualCartoes: 'profe_visual_cartoes',
   },
 
   DEFAULT_MODELS: {
@@ -259,14 +260,14 @@ const Storage = {
      venha de formas montadas aqui ou de uma imagem enviada pelo professor. */
   BASE_PADRAO: {
     origem: 'formas',      // 'formas' | 'imagem'
-    tema: 'aurora',        // id de js/temas.js; '' usa a forma pronta abaixo
+    tema: 'cartoes',       // id de js/temas.js; '' usa a forma pronta abaixo
     forma: 'grade',        // limpo | grade | faixa | topo | canto | diagonal
-    fundo: '#ffffff',
-    destaque: '#2563eb',
-    destaque2: '#06b6d4',  // segunda cor do gradiente dos estilos prontos
-    corTitulo: '#0f2a5c',
-    corTexto: '#33415c',
-    capaCor: '#ffffff',    // cor do texto no slide de capa (fundo em gradiente)
+    fundo: '#fafaff',
+    destaque: '#1b54da',
+    destaque2: '#dbe5fb',  // segunda cor dos estilos prontos (gradiente ou painel)
+    corTitulo: '#1b1b27',
+    corTexto: '#40404f',
+    capaCor: '#1b1b27',    // cor do texto no slide de capa
     barra: false,          // faixa colorida no rodapé
     png: '',               // data URL do fundo JÁ COMPOSTO (fundo + formas + elementos)
     pngCapa: '',           // idem, versão do slide de capa (só nos estilos prontos)
@@ -290,6 +291,17 @@ const Storage = {
     }
   },
 
+  /* Uma vez só: quem usava um estilo pronto passa para o de cartões. Base com
+     imagem, desenho ou forma própria é trabalho do professor e não é tocada. */
+  adotarCartoes(patch) {
+    if (localStorage.getItem(this.KEYS.visualCartoes)) return;
+    localStorage.setItem(this.KEYS.visualCartoes, '1');
+    const b = this.getBase();
+    if (!patch || !localStorage.getItem(this.KEYS.base)) return;
+    if (!b.tema || b.origem === 'imagem' || (b.elementos || []).length) return;
+    this.setBase({ ...b, ...patch, png: '', pngCapa: '' });
+  },
+
   setBase(b) {
     localStorage.setItem(this.KEYS.base, JSON.stringify({ ...this.BASE_PADRAO, ...b }));
   },
@@ -300,7 +312,7 @@ const Storage = {
 
   /* Últimas opções de slides (mínimo e densidade): o professor escolhe uma vez
      e as gerações seguintes já vêm com a preferência dele. */
-  SLIDES_OPTS_PADRAO: { minSlides: 14, densidade: 'detalhado', tema: 'aurora' },
+  SLIDES_OPTS_PADRAO: { minSlides: 14, densidade: 'equilibrado', tema: 'cartoes' },
 
   getSlidesOpts() {
     try {

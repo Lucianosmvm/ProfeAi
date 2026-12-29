@@ -5,7 +5,7 @@
    - Bibliotecas e fontes de CDN: cópia guardada primeiro, atualizada em
      segundo plano.
    - IA, Google Drive e login: nunca passam pelo cache. */
-const CACHE = 'profeai-v5';
+const CACHE = 'profeai-v6';
 
 // Arquivo novo em js/ ou css/: inclua aqui, senão ele não abre sem internet.
 const APP = [
@@ -20,6 +20,8 @@ const APP = [
   './js/cronograma.js',
   './js/api.js',
   './js/imagens.js',
+  './js/fotos.js',
+  './js/medida.js',
   './js/vendor/pptxgen.bundle.js',
   './js/icones.js',
   './js/temas.js',

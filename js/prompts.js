@@ -11,7 +11,8 @@ const Prompts = {
 - Se um tópico depende de um pré-requisito, ensine o pré-requisito em duas ou três linhas em vez de supor que o aluno já sabe.
 - Frases curtas e diretas. Prefira a palavra comum à palavra sofisticada.
 - Um conceito novo por vez, cada um seguido de um exemplo concreto.
-- Nenhuma definição sozinha: definição sempre acompanhada de exemplo ou analogia.`,
+- Nenhuma definição sozinha: definição sempre acompanhada de exemplo ou analogia.
+- Suponha que o aluno NUNCA ouviu falar do assunto. Nada de "como você já sabe", "basicamente", "simplesmente" ou "é óbvio que".`,
 
   /* System prompt: base didática usada em toda geração. */
   buildSystem() {
@@ -209,6 +210,10 @@ Regras:
 - Comece com o **título da aula** e 2–3 linhas de objetivos de aprendizagem.
 - Divida a aula em SEÇÕES na ordem em que serão trabalhadas, com título temático, ex.: \`## Levantamento de Requisitos\`.
 - NADA DE TEMPO NO MATERIAL: não escreva minutos, horas, duração, "tempo estimado" nem cronograma — em título nenhum, no corpo nenhum, em tabela nenhuma. A duração serve só para você dimensionar o material; o aluno não vê relógio.
+- CAMINHO DE CADA CONCEITO NOVO, nesta ordem: ${semExercicios ? '(1) uma situação do dia a dia em que ele aparece' : '(1) uma pergunta que o aluno consegue responder só com a experiência de vida, sem estudar antes'}; (2) uma analogia com algo conhecido; (3) o nome técnico e a definição em uma ou duas frases; (4) um exemplo resolvido passo a passo; (5) o erro que quem está começando costuma cometer e como evitar${semExercicios ? '' : '; (6) uma verificação rápida, com a resposta logo abaixo'}. Escreva isso como texto corrido e natural, sem numerar nem rotular as etapas.
+- PRÉ-REQUISITOS: se o tema depende de algo que um iniciante não sabe, ensine esse básico numa seção curta ANTES do primeiro conceito.
+- CÓDIGO E COMANDOS: só quando o assunto pedir (programação, terminal, banco de dados, configuração de equipamento). Exemplo curto e completo, que funcione se copiado, em bloco com a linguagem indicada, comentários em português e, logo depois, o resultado que aparece na tela e a explicação linha a linha.
+- Feche com a seção \`## Glossário\`: tabela com os termos técnicos da aula e o significado de cada um em linguagem do dia a dia.
 - Em cada seção, ENTREGUE O CONTEÚDO de fato: explique o conceito de forma didática, com exemplos concretos do cotidiano e tabelas quando ajudarem. Escreva o material que o aluno vê/estuda — nada de "o professor deve...", nada de meta-instruções.
 - ${semExercicios ? 'Faça uma exposição com exemplos comentados. Exclua atividades, exercícios e perguntas para resposta dos alunos.' : 'Inclua uma atividade prática e uma verificação de aprendizagem.'}
 - TAMANHO DO MATERIAL${dim ? ` — mínimos calculados para ${d.carga} de aula` : ''}: ${dim ? `${dim.secoes} seções de conteúdo, 2 exemplos concretos para cada conceito novo${semExercicios ? '' : ` e ${dim.exercicios} exercícios somando a atividade prática e a verificação`}. São pisos: passe deles se o tema pedir, nunca fique abaixo.` : `dimensione a profundidade e a quantidade de exemplos${semExercicios ? '' : ' e exercícios'} para preencher toda a aula (${d.carga}).`}
@@ -239,7 +244,7 @@ Regras:
     const formato = tipo === 'slides'
       ? `
 - Formato dos slides: cada slide separado por uma linha com APENAS \`---\`; a primeira linha do slide é o título em texto puro; listas com \`- \`; destaques com \`**negrito**\`.
-- Continue usando os mesmos recursos do material acima: linha \`[icone: nome]\` abaixo do título, cards, \`[diagrama]\`, \`[caixas: …]\` e blocos de código com linguagem${/\[mascote:/i.test(textoParcial || '') ? ', e a linha `[mascote: pose]` em cada slide de conteúdo' : ''}.
+- Continue usando os mesmos recursos do material acima: linha \`[icone: nome]\` abaixo do título, cards, etapas numeradas, \`> pergunta\`, \`[comparar]\`, \`[imagem: …]\`, \`[diagrama]\`, \`[caixas: …]\` e blocos de código com linguagem${/\[mascote:/i.test(textoParcial || '') ? ', e a linha `[mascote: pose]` em cada slide de conteúdo' : ''}.
 - ${faltam
     ? 'O último slide acima está completo: comece sua resposta com uma linha contendo apenas `---` e siga com os slides que faltam.'
     : 'Se o último slide acima ficou pela metade, termine-o primeiro (sem repetir o título) e só então abra o próximo com `---`.'}
@@ -314,7 +319,15 @@ const CHAIN_RULES = {
 ${Prompts.formatoSlides(d)}
 
 CONTEÚDO:
-- Converta a aula do material base em slides, preservando a sequência das seções: capa, objetivos, slides de conteúdo, um slide de atividade/pergunta e um de encerramento/resumo.
+- Converta a aula do material base em slides, preservando a sequência das seções, para uma turma que NUNCA viu o assunto:
+  1. Capa, com \`[subtitulo: …]\`, \`[etiquetas: …]\` e imagem.
+  2. "O que você vai aprender hoje?", com etapas numeradas.
+  3. Para cada tema principal: um slide de abertura de capítulo; uma pergunta ou situação do dia a dia ANTES da definição; a analogia; a definição curta com o nome técnico; um exemplo concreto.
+  4. Um slide de "Erros comuns" ou "Não confunda", com \`[comparar]\`.
+  5. Um slide de atividade ou pergunta para a turma.
+  6. "O que você aprendeu", com as ideias principais, e um slide final com o glossário em tabela (até 5 termos).
+- Com menos de 12 slides, dispense as aberturas de capítulo e fique com o essencial de cada item. Se o material base for só expositivo, sem exercícios, não crie o slide de atividade.
+- Varie o formato: nunca dois slides seguidos só com lista de tópicos.
 ${Prompts.regraSlides(d)}
 ${Prompts.ICONES_SLIDES}
 ${Prompts.mascoteSlides(d)}
@@ -324,7 +337,21 @@ ${Prompts.EXEMPLO_SLIDES}`,
 /* Ícone ao lado do título, em todos os estilos (js/icones.js). Nome fora da
    lista local é buscado no Lucide (Iconify). */
 Prompts.ICONES_SLIDES = `
-ÍCONES: em cada slide de conteúdo, escreva logo abaixo do título uma linha com o ícone que combina com o assunto, ex.: \`[icone: rede]\`. Prefira um destes nomes; se nenhum servir, use o nome em inglês de um ícone do Lucide (lucide.dev), em minúsculas com hífen, ex.: \`[icone: graduation-cap]\`, \`[icone: flask-conical]\`. Nomes locais: livro, rede, escudo, raio, alvo, ideia, codigo, terminal, banco, nuvem, cadeado, chave, engrenagem, grafico, pessoas, relogio, calendario, pergunta, alerta, check, lupa, computador, celular, mundo, pasta, lista, foguete, trofeu, mensagem, estrela, roteador, servidor, switch, wifi, antena, firewall, impressora, notebook, usuario, email, documento, dinheiro, predio, maleta, telefone, carrinho, fala, altofalante, microfone, bandeira, teclado, mouse, pendrive, hd, caneta. Escolha o que combina com a matéria (ex.: idiomas → fala, altofalante, bandeira; administrativo → documento, dinheiro, predio, maleta; informática básica → teclado, mouse, pendrive, hd). A capa não leva ícone.
+ÍCONES: em cada slide, inclusive na capa e nas aberturas de capítulo, escreva logo abaixo do título uma linha com o ícone que combina com o assunto, ex.: \`[icone: rede]\`. Prefira um destes nomes; se nenhum servir, use o nome em inglês de um ícone do Lucide (lucide.dev), em minúsculas com hífen, ex.: \`[icone: graduation-cap]\`, \`[icone: flask-conical]\`. Nomes locais: livro, rede, escudo, raio, alvo, ideia, codigo, terminal, banco, nuvem, cadeado, chave, engrenagem, grafico, pessoas, relogio, calendario, pergunta, alerta, check, lupa, computador, celular, mundo, pasta, lista, foguete, trofeu, mensagem, estrela, roteador, servidor, switch, wifi, antena, firewall, impressora, notebook, usuario, email, documento, dinheiro, predio, maleta, telefone, carrinho, fala, altofalante, microfone, bandeira, teclado, mouse, pendrive, hd, caneta. Escolha o que combina com a matéria (ex.: idiomas → fala, altofalante, bandeira; administrativo → documento, dinheiro, predio, maleta; informática básica → teclado, mouse, pendrive, hd).
+- LOGOS: para falar de um produto ou tecnologia conhecida, use o logotipo com \`logo-\` e o nome, ex.: \`[icone: logo-python]\`, \`[icone: logo-cisco]\`, \`[icone: logo-mysql]\`.
+- CAPA E CAPÍTULOS: a capa pode ter, abaixo do título, \`[subtitulo: frase curta]\` e \`[etiquetas: Disciplina | Iniciantes]\`. A abertura de capítulo é um slide só com o título do tema e a linha \`[capitulo: Capítulo 1]\`, sem nenhum texto no corpo.
+- IMAGEM: quando VER a coisa real ajuda a entender (equipamento, peça, lugar, objeto, processo), acrescente \`[imagem: termo em inglês | legenda em português]\` numa linha própria. O termo é uma busca num banco de fotos: 2 a 4 palavras em inglês, concretas e específicas, ex.: \`[imagem: ethernet cable connector | Conector RJ-45]\`. Não peça foto de ideia abstrata (sucesso, aprendizagem), de tela de programa nem de pessoa real pelo nome. Use na capa, nas aberturas de capítulo e em 1 a cada 3 slides de conteúdo, no máximo uma por slide. A foto ocupa um terço da largura: NÃO use em slide com tabela, código, diagrama, \`[comparar]\` ou mais de 4 cards.
+- ETAPAS: para passos em ordem ou o roteiro da aula, use de 2 a 6 linhas numeradas, cada uma com título curto em negrito e até 12 palavras, ex.: \`1. **Ligar o cabo** — Encaixe o conector até ouvir o clique\`.
+- PERGUNTA: para fazer a turma pensar antes da explicação, comece a linha com \`> \`, ex.: \`> O que acontece quando você digita um site e aperta Enter?\`.
+- COMPARAR: para duas ideias que se confundem, use \`[comparar]\` e, coladas nas linhas seguintes, 2 colunas com título em negrito e até 4 itens curtos cada. Exemplo:
+[comparar]
+**Com cabo**
+- Mais estável
+- Precisa de fio até a mesa
+**Sem fio**
+- Mais prático
+- O sinal perde força com paredes
+- AVISO: um parágrafo que começa com \`Importante:\`, \`Dica:\` ou \`Atenção:\` vira caixa de destaque.
 - DIAGRAMA: quando o assunto for uma estrutura ou fluxo que se entende melhor desenhando (topologia de rede, cliente e servidor, etapas ligadas, arquitetura), em vez de descrever em texto monte um diagrama de 2 a 8 elementos. Formato EXATO, todas as linhas coladas (sem linha em branco no meio): primeiro \`[diagrama]\`, depois um elemento por linha \`id: icone "Rótulo"\` (id curto sem espaço; icone da lista acima), depois uma ligação por linha: \`a - b\` (cabo), \`a -> b\` (seta) ou \`a <-> b\` (seta dupla). Exemplo:
 [diagrama]
 pc1: computador "PC 1"
@@ -339,7 +366,7 @@ rt - net
 - CAIXAS: para estruturas de dados e valores (vetor/array, lista ligada, pilha), use \`[caixas: vetor]\`, \`[caixas: lista]\` ou \`[caixas: pilha]\` e, nas linhas seguintes (coladas), os valores separados por \`|\`, com rótulo opcional antes de dois-pontos. Vetor mostra os índices; lista mostra ponteiros até \`null\`; pilha vem do topo para a base e aceita uma linha só. Máximo 10 valores no vetor, 6 na lista e na pilha. Exemplo:
 [caixas: vetor]
 notas: 7 | 9 | 5 | 10
-- CÓDIGO: use bloco de código com a linguagem e, se fizer sentido, o nome do arquivo, ex.: \`\`\`python main.py. O código sai colorido num quadro escuro; mantenha até 12 linhas.
+- CÓDIGO: só quando o assunto pedir (programação, terminal, banco de dados, configuração de equipamento). Bloco com a linguagem e, se fizer sentido, o nome do arquivo, ex.: \`\`\`python main.py. Até 10 linhas de até 60 caracteres, com comentários curtos em português; programa maior vira vários slides. Para apontar as linhas que importam, ponha os números entre chaves: \`\`\`python main.py {2,4}. Mostre o que aparece na tela ao rodar num segundo bloco, \`\`\`saida, e explique em um parágrafo o que as linhas destacadas fazem. Use \`\`\`cisco para comandos de switch e roteador, \`\`\`powershell ou \`\`\`bash para terminal. Nunca invente a saída de um comando: na dúvida, não mostre.
 No máximo um diagrama ou bloco de caixas por slide; pode vir acompanhado de um parágrafo curto de explicação depois dele (separado por linha em branco).
 - CARDS: quando o slide compara ou apresenta de 2 a 6 itens paralelos (vantagens, tipos, etapas), faça uma lista em que CADA item começa com ícone, título curto em negrito e descrição de até 10 palavras, ex.: \`- [icone: escudo] **Segurança** — Isola setores e limita ataques\`. Use no máximo um bloco de cards por slide.
 `;
@@ -358,31 +385,43 @@ MASCOTE: os slides têm um mascote ao lado do texto. Em cada slide de conteúdo,
 /* Formato que o editor de slides (js/slides.js) lê: separa os slides pelo
    `---` e toma a PRIMEIRA LINHA do bloco como título. Qualquer desvio vira
    slide errado — por isso as regras são literais. */
-Prompts.formatoSlides = d => `${d?.notasProfessor ? 'Em cada slide, acrescente uma linha separada começando com [NOTAS DO PROFESSOR] e uma orientação breve para o apresentador.\n' : ''}FORMATO DE SAÍDA — siga ao pé da letra, o texto vai direto para um gerador de slides:
+Prompts.formatoSlides = d => `${d?.notasProfessor ? 'NOTAS: no fim de cada slide, menos a capa, escreva uma linha começando com [NOTAS DO PROFESSOR], tudo na mesma linha, com o que falar em 1 a 3 frases: como explicar em palavras simples, uma pergunta para a turma com a resposta esperada ou a dúvida que costuma aparecer. Ela não aparece no slide e não conta no limite de palavras.\n' : ''}FORMATO DE SAÍDA — siga ao pé da letra, o texto vai direto para um gerador de slides:
 - Separe CADA slide com uma linha contendo APENAS três hifens: \`---\`
 - A PRIMEIRA LINHA de cada slide é o título dele, em texto puro. Sem \`#\`, sem \`##\`, sem numeração, sem asteriscos, sem dois-pontos no fim.
 - O corpo do slide vem nas linhas seguintes.
-- O PRIMEIRO slide é a capa: só o título da aula, nada no corpo.
-- Listas: uma linha por item, começando com \`- \`. ${Prompts.slidesDensidade(d).lista}
+- O PRIMEIRO slide é a capa: só o título da aula e as linhas entre colchetes permitidas para a capa, nada no corpo.
+- Listas: uma linha por item, começando com \`- \` (numeradas só nas ETAPAS). ${Prompts.slidesDensidade(d).lista}
 - Destaque um termo com \`**negrito**\` — não use itálico, links, notas de rodapé nem emojis. Endereços, comandos, valores e nomes técnicos no meio do texto também vão em \`**negrito**\`, NUNCA entre crases. Os asteriscos colam na palavra (\`**termo**\`, nunca \`** termo **\`) e sempre fecham na mesma linha.
 - Deixe uma LINHA EM BRANCO entre a lista e o parágrafo (ou entre dois parágrafos). É a linha em branco que separa os blocos do slide.
 - Tabelas: markdown normal, uma linha por linha da tabela, ex.: \`| Camada | Função |\`, com a linha de traços \`| --- | --- |\` logo abaixo do cabeçalho. No máximo 5 linhas.
 - Código: numa linha só com \`\`\` antes e outra igual depois.
-- NÃO escreva notas do apresentador, NÃO escreva "Slide 1", "Note:" nem comentário nenhum fora dos slides.`;
+${d?.notasProfessor ? '- Fora a linha [NOTAS DO PROFESSOR], NÃO escreva' : '- NÃO escreva notas do apresentador,'} "Slide 1", "Note:" nem comentário nenhum fora dos slides.`;
 
 Prompts.EXEMPLO_SLIDES = `EXEMPLO do formato (siga a forma, não o conteúdo):
 
 Modelo Entidade-Relacionamento
+[icone: banco]
+[subtitulo: Como organizar informações antes de criar um banco de dados]
+[etiquetas: Banco de Dados | Iniciantes]
+[imagem: library card catalog | Fichário de biblioteca]
 ---
-O que vamos aprender
-- O que é uma entidade
-- Como identificar atributos
-- Para que serve a cardinalidade
+O que você vai aprender hoje?
+[icone: alvo]
+1. **Entidade** — As coisas sobre as quais guardamos dados
+2. **Atributo** — As características de cada coisa
+3. **Cardinalidade** — Quantos de um lado para quantos do outro
+---
+Pense antes de responder
+[icone: pergunta]
+> Se você fosse dono de uma locadora, o que precisaria anotar?
+
+Você anotaria os filmes, os clientes e quem levou o quê. Sem saber, acabou de listar **entidades**.
 ---
 O que é uma entidade
+[icone: banco]
 Entidade é qualquer coisa do mundo real sobre a qual guardamos dados.
 
-Numa locadora, **Filme**, **Cliente** e **Locação** são entidades.
+Dica: se dá para fazer uma ficha sobre aquilo, provavelmente é uma entidade.
 ---
 Tipos de cardinalidade
 | Tipo | Exemplo |
@@ -452,7 +491,7 @@ ${(d.conteudoBase || '').trim()}
 Prompts.FORMATO_AJUSTE = {
   prova: '- Mantenha o formato: cada questão começa com **Questão N** (X pontos), alternativas uma por linha (A), B)...) e respostas só na seção `## Gabarito`. Mudou, acrescentou ou removeu uma questão: ajuste também o gabarito, a numeração das questões seguintes e a pontuação total.',
   atividade: '- Mantenha o formato: cada questão começa com **Questão N**, alternativas uma por linha e respostas só na seção `## Gabarito`. Mudou, acrescentou ou removeu uma questão: ajuste também o gabarito e a numeração das questões seguintes.',
-  slides: '- Mantenha o formato dos slides: cada slide separado por uma linha só com `---`, a primeira linha do slide é o título em texto puro, listas com `- `, destaques com `**negrito**`.',
+  slides: '- Mantenha o formato dos slides: cada slide separado por uma linha só com `---`, a primeira linha do slide é o título em texto puro, listas com `- `, destaques com `**negrito**`. Preserve as linhas entre colchetes, como `[icone: …]`, `[imagem: …]` e `[NOTAS DO PROFESSOR]`, nos slides que o pedido não muda.',
   aula: '- Mantenha o formato da aula: seções com `## Título`, sem minutos ou horários no material.',
 };
 

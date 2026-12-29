@@ -942,6 +942,8 @@
     box.hidden = false;
   }
 
+  Storage.adotarCartoes(Temas.patchBase('cartoes'));
+
   /* ===== Estilo visual dos slides =====
      Os estilos prontos vêm de js/temas.js; os dois últimos cartões guardam o
      que já existia: montar a base à mão e usar uma imagem como fundo. */
@@ -955,18 +957,14 @@
   function renderTemasEscolha() {
     const box = $('#slides-temas');
     if (!box) return;
-    const prontos = (window.Temas ? Temas.LISTA : []).map(t => cartaoEstilo(
-      temaEscolhido === t.id,
-      `${Temas.miniaturasModelo(t.id)}`,
-      t.nome,
-      'Fundo profissional com capa em gradiente',
-      `data-tema="${t.id}"`,
-    )).join('');
+    const cartao = t => cartaoEstilo(temaEscolhido === t.id, Temas.miniaturasModelo(t.id), t.nome, t.nome, `data-tema="${t.id}"`);
+    const vivo = cartaoEstilo(temaEscolhido === 'vivo',
+      Temas.miniaturasModelo('vivo'), 'Animado', 'PowerPoint escuro em que cada clique revela um item', 'data-tema="vivo"');
     const manter = cartaoEstilo(
       temaEscolhido === 'atual',
       '<span class="tema-card-icone">🎨</span>',
-      'Minha base',
-      'Mantém a base que você montou em 🎨 Base do slide',
+      'Meu visual',
+      'Mantém o visual que você montou no editor de slides',
       'data-tema="atual"',
     );
     const imagem = cartaoEstilo(
@@ -976,13 +974,17 @@
       'Usa uma imagem 16:9 sua como fundo de todos os slides',
       'data-tema="imagem"',
     );
-    const vivo = cartaoEstilo(temaEscolhido === 'vivo',
-      Temas.miniaturasModelo('vivo'), 'Animado · estilo VPN', 'PowerPoint com revelação por clique', 'data-tema="vivo"');
-    box.innerHTML = vivo + prontos + manter + imagem
-      + (temaEscolhido === 'vivo' ? '<details class="tema-demo"><summary>Ver revelação por clique</summary><p>Os tópicos aparecem um de cada vez no PowerPoint.</p><details><summary>Próximo tópico</summary><p>O próximo clique revela o conteúdo seguinte.</p></details></details>' : '');
+    // À vista só os visuais principais; o resto fica em "Mais opções".
+    const cartoes = Temas.LISTA.filter(t => t.cartoes);
+    const outros = Temas.LISTA.filter(t => !t.cartoes);
+    const foraDaVista = outros.find(t => t.id === temaEscolhido);
+    box.innerHTML = cartoes.map(cartao).join('') + vivo
+      + (foraDaVista ? cartao(foraDaVista) : '') + (temaEscolhido === 'atual' ? manter : '');
+    $('#slides-temas-mais').innerHTML = outros.filter(t => t !== foraDaVista).map(cartao).join('')
+      + (temaEscolhido === 'atual' ? '' : manter) + imagem;
   }
 
-  $('#slides-temas').addEventListener('click', e => {
+  $('#chain-opts-slides').addEventListener('click', e => {
     const card = e.target.closest('.tema-card');
     if (!card) return;
     if (card.dataset.tema === 'imagem') { $('#slides-tema-img').click(); return; }
@@ -1044,7 +1046,7 @@
       origemId: src.id || '',
       // Quantidade e densidade escolhidas pelo professor; ficam salvas no
       // histórico para o "Gerar novamente" repetir a mesma configuração.
-      ...(target === 'slides' ? { ...lerSlidesOpts(), notasProfessor: p.notasProfessor } : {}),
+      ...(target === 'slides' ? { ...lerSlidesOpts(), notasProfessor: p.notasProfessor !== false } : {}),
     };
     runGeneration(
       target,
@@ -1274,6 +1276,7 @@
       c.checked = marcadas.includes(c.value);
     });
     $('#aula-adaptacao').open = marcadas.length > 0 || !!params.adaptobs;
+    $('#aula-mais').open = $('#aula-adaptacao').open;
 
     form.elements.data.value = data;
     refCarregada = '';            // formulário novo: pode trazer a referência da UC
@@ -1299,6 +1302,7 @@
       c.checked = marcadas.includes(c.value);
     });
     $('#aula-adaptacao').open = marcadas.length > 0 || !!params.adaptobs;
+    $('#aula-mais').open = $('#aula-adaptacao').open;
     location.hash = '#/aula';
   }
 
@@ -1674,6 +1678,7 @@
       ta.value = salva;
       refCarregada = salva;
       $('#aula-referencia').open = true;
+      $('#aula-mais').open = true;
     } else if (ta.value === refCarregada) {
       // O que está na caixa veio da UC anterior, não foi digitado: a UC nova
       // não tem referência, então a caixa esvazia.

@@ -147,6 +147,22 @@ window.Icones = (function () {
     return out;
   }
 
+  /* Marcas e tecnologias (`logo-python`, `logo-cisco`): pacote Simple Icons.
+     São desenhos cheios, por isso o traço dos demais ícones é desligado. */
+  async function corposLogos(nomes) {
+    if (!nomes.length) return {};
+    const puro = n => n.replace(/^logo-/, '').replace(/[^a-z0-9]/g, '');
+    const r = await fetch(`${API}/simple-icons.json?icons=${nomes.map(puro).map(encodeURIComponent).join(',')}`);
+    if (!r.ok) throw new Error('iconify');
+    const j = await r.json();
+    const out = {};
+    nomes.forEach(n => {
+      const alvo = (j.aliases && j.aliases[puro(n)] && j.aliases[puro(n)].parent) || puro(n);
+      if (j.icons && j.icons[alvo]) out[n] = `<g stroke="none">${j.icons[alvo].body}</g>`;
+    });
+    return out;
+  }
+
   async function buscarLucide(nome) {
     const r = await fetch(`${API}/search?query=${encodeURIComponent(nome.replace(/-/g, ' '))}&prefix=lucide&limit=10`);
     if (!r.ok) throw new Error('iconify');
@@ -175,11 +191,13 @@ window.Icones = (function () {
     if (!faltam.length) return 0;
     let novos = 0;
     try {
-      const diretos = await corpoLucide(faltam);
+      const logos = faltam.filter(n => n.startsWith('logo-'));
+      const comuns = faltam.filter(n => !n.startsWith('logo-'));
+      const diretos = { ...await corposLogos(logos), ...(comuns.length ? await corpoLucide(comuns) : {}) };
       for (const n of faltam) {
         let corpo = diretos[n];
         if (!corpo) {
-          const achado = await buscarLucide(n);
+          const achado = await buscarLucide(n.replace(/^logo-/, ''));
           if (achado) corpo = (await corpoLucide([achado]))[achado];
         }
         if (corpo) { guardarRemoto(n, corpo); novos++; }
@@ -202,7 +220,7 @@ window.Icones = (function () {
   /* PNG de um ícone numa cor, para o PPTX. Fica em cache: o mesmo ícone se
      repete muito numa apresentação. */
   const cache = {};
-  const LADO = 128;
+  const LADO = 384;   // o ícone das capas ocupa o painel lateral inteiro
 
   function png(nome, cor) {
     const k = nome + cor;

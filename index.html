@@ -16,7 +16,7 @@
   <meta name="description" content="Gere a aula completa com IA e, a partir dela, a atividade, a prova e os slides. Preencha um formulário, receba material pronto.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@700;800&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700&family=Poppins:wght@700;800&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/slides.css">
   <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
@@ -104,7 +104,7 @@
         <div class="gerar-principal">
         <p class="saudacao-data" id="saudacao-data"></p>
         <h1 id="greeting">Gerar material</h1>
-        <p class="subtitle">Descreva a aula e receba o conteúdo pronto para ministrar — ou cole um conteúdo pronto e gere direto a atividade, a prova ou os slides.</p>
+        <p class="subtitle">Diga o que quer ensinar. A aula sai explicada do zero, e dela saem os slides, a atividade e a prova.</p>
 
         <div class="banner-instalar no-print" id="banner-instalar" hidden>
           <span class="banner-instalar-icone"><img src="icons/icon-192.png" alt="" width="36" height="36"></span>
@@ -158,14 +158,16 @@
             </label>
           </div>
           <p class="form-hint" id="aula-agenda-hint" hidden></p>
+          <details class="form-avancado form-mais" id="aula-mais">
+          <summary>Mais opções <small>(tudo opcional)</small></summary>
           <details class="form-avancado" data-so="aula">
-            <summary>Preferências da turma e divisão do tempo</summary>
+            <summary>Turma e tempo da aula</summary>
             <label>Turma <input name="turmaPerfil" placeholder="Ex.: Técnico noturno"></label>
             <label>Formato da aula
               <select name="formatoAula"><option value="">Com prática e revisão</option><option value="expositiva">Expositiva</option></select>
             </label>
             <label><input type="checkbox" name="semExercicios"> Sem exercícios</label>
-            <label><input type="checkbox" name="notasProfessor"> Notas do professor nos slides</label>
+            <label><input type="checkbox" name="notasProfessor" checked> Notas do professor nos slides</label>
             <label><input type="checkbox" name="slidesDetalhados"> Slides detalhados</label>
             <label>Abertura (min) <input name="tempoAbertura" type="number" min="0" step="1" placeholder="Automático"></label>
             <label>Fechamento (min) <input name="tempoFechamento" type="number" min="0" step="1" placeholder="Automático"></label>
@@ -181,9 +183,9 @@
             </label>
             <label>Texto no slide
               <select name="densidade" disabled>
-                <option value="enxuto">Enxuto</option>
-                <option value="equilibrado">Equilibrado</option>
-                <option value="detalhado">Detalhado</option>
+                <option value="enxuto">Pouco</option>
+                <option value="equilibrado">Médio</option>
+                <option value="detalhado">Bastante</option>
               </select>
               <small>Passou do limite, vira outro slide — nada é cortado</small>
             </label>
@@ -207,6 +209,7 @@
               <input type="text" name="adaptobs" placeholder="Ex.: um aluno usa leitor de tela">
               <small class="aviso-lgpd">Não escreva o nome do aluno: necessidade de saúde ligada a um nome é dado pessoal sensível (LGPD), e este texto vai para a IA e para o seu Drive.</small>
             </label>
+          </details>
           </details>
 
           <!-- Preenchidos pela Agenda: a data do dia e as aulas vizinhas, que
@@ -408,22 +411,28 @@
         <!-- Opções dos slides: aparecem ao clicar em "Slides" na barra acima -->
         <div class="chain-opts no-print" id="chain-opts-slides" hidden>
           <div class="slides-estilo">
-            <span class="slides-estilo-titulo">Estilo visual dos slides</span>
+            <span class="slides-estilo-titulo">Visual dos slides</span>
             <div class="slides-temas" id="slides-temas"></div>
             <input type="file" id="slides-tema-img" accept="image/*" hidden>
           </div>
-          <label for="slides-min">Mínimo de slides
-            <input type="number" id="slides-min" min="4" max="60" step="1" value="14">
-          </label>
-          <label for="slides-densidade">Texto no slide
-            <select id="slides-densidade">
-              <option value="enxuto">Enxuto — pouco texto, o professor fala o resto</option>
-              <option value="equilibrado">Equilibrado — tópicos + uma frase de apoio</option>
-              <option value="detalhado">Detalhado — explicação e exemplo no próprio slide</option>
-            </select>
-          </label>
+          <details class="slides-mais" id="slides-mais">
+            <summary>Mais opções</summary>
+            <div class="slides-mais-campos">
+              <label for="slides-min">Mínimo de slides
+                <input type="number" id="slides-min" min="4" max="60" step="1" value="14">
+              </label>
+              <label for="slides-densidade">Texto no slide
+                <select id="slides-densidade">
+                  <option value="enxuto">Pouco: o professor fala o resto</option>
+                  <option value="equilibrado">Médio: tópicos e uma explicação curta</option>
+                  <option value="detalhado">Bastante: explicação completa no slide</option>
+                </select>
+              </label>
+            </div>
+            <span class="slides-estilo-titulo">Outros visuais</span>
+            <div class="slides-temas" id="slides-temas-mais"></div>
+          </details>
           <button type="button" class="btn-primary" id="slides-gerar"><svg class="ic"><use href="#i-present"/></svg>Gerar slides</button>
-          <small class="chain-opts-hint">Mais texto no slide ajuda a conduzir a aula; para projetar, prefira Enxuto.</small>
         </div>
         <!-- Prova/atividade: escolhe o que aparece, imprime e vai para o Word. -->
         <div class="vista-impressao no-print" id="vista-impressao" hidden>
@@ -474,11 +483,16 @@
       <button type="button" class="deck-btn deck-btn-icon deck-fechar" id="deck-fechar" title="Fechar (Esc)" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
       <h2 id="deck-titulo">Slides</h2>
       <span class="deck-spacer"></span>
-      <button type="button" class="deck-btn" id="deck-base-btn" title="Base do slide"><svg class="ic"><use href="#i-palette"/></svg><span class="lbl">Base do slide</span></button>
-      <button type="button" class="deck-btn" id="deck-sep" title="Separar slides"><svg class="ic"><use href="#i-scissors"/></svg><span class="lbl">Separar slides</span></button>
-      <button type="button" class="deck-btn" id="deck-pptx" title="Exportar PPTX"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">PPTX</span></button>
-      <button type="button" class="deck-btn" id="deck-pptx-vivo" title="Exportar PowerPoint com animações"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">PPTX animado</span></button>
-      <button type="button" class="deck-btn primary" id="deck-pdf" title="Exportar / Imprimir PDF"><svg class="ic"><use href="#i-printer"/></svg><span class="lbl">PDF</span></button>
+      <details class="deck-menu" id="deck-menu">
+        <summary class="deck-btn" title="Mais opções" aria-label="Mais opções"><svg class="ic"><use href="#i-dots"/></svg><span class="lbl">Mais</span></summary>
+        <div class="deck-menu-itens">
+          <button type="button" class="deck-btn" id="deck-base-btn"><svg class="ic"><use href="#i-palette"/></svg>Mudar visual e cores</button>
+          <button type="button" class="deck-btn" id="deck-pptx-vivo"><svg class="ic"><use href="#i-download"/></svg>Baixar PowerPoint animado</button>
+          <button type="button" class="deck-btn" id="deck-sep"><svg class="ic"><use href="#i-scissors"/></svg>Separar slides automaticamente</button>
+        </div>
+      </details>
+      <button type="button" class="deck-btn" id="deck-pdf" title="Exportar / Imprimir PDF"><svg class="ic"><use href="#i-printer"/></svg><span class="lbl">PDF</span></button>
+      <button type="button" class="deck-btn primary" id="deck-pptx" title="Baixar PowerPoint"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">Baixar PowerPoint</span></button>
     </header>
 
     <!-- Celular: uma coisa por vez, texto ou preview. -->
@@ -494,8 +508,10 @@
           Cada slide fica separado por uma linha com <code>---</code>.
           A primeira linha do slide é o título. Linhas com <code>- </code> viram lista,
           <code>**negrito**</code> vira negrito e tabelas em markdown viram tabela.
-          Edite aqui: a preview e a exportação acompanham.
-          Em <strong>Base do slide</strong> você monta o fundo e as cores.
+          Edite aqui: a preview e a exportação acompanham.<br>
+          <code>[imagem: ethernet cable | Cabo de rede]</code> busca uma foto (termo em inglês | legenda).
+          <code>1. **Título** — texto</code> vira etapa numerada, <code>&gt; pergunta</code> vira pergunta em destaque
+          e <code>[NOTAS DO PROFESSOR]</code> não aparece no slide: vai para as anotações do PowerPoint.
         </details>
         <div class="deck-acoes">
           <button type="button" class="deck-btn" id="deck-img-btn"><svg class="ic"><use href="#i-image"/></svg>Adicionar imagem</button>
@@ -515,6 +531,11 @@
             <div class="deck-stage" id="deck-stage"></div>
           </div>
         </div>
+        <div class="deck-foto-acoes">
+          <button type="button" class="deck-btn" id="deck-foto-trocar" hidden><svg class="ic"><use href="#i-refresh"/></svg>Trocar imagem</button>
+          <button type="button" class="deck-btn" id="deck-foto-tirar" hidden><svg class="ic"><use href="#i-x"/></svg>Tirar imagem</button>
+          <span id="deck-status" role="status"></span>
+        </div>
         <div class="deck-nav">
           <button type="button" class="deck-btn" id="deck-prev" aria-label="Slide anterior"><svg class="ic"><use href="#i-chev-left"/></svg><span class="lbl">Anterior</span></button>
           <span class="deck-page" id="deck-page">1 / 1</span>
@@ -527,7 +548,7 @@
     <div class="base-modal" id="base-modal" hidden>
       <div class="base-box">
         <header class="base-head">
-          <h3>Base do slide</h3>
+          <h3>Visual dos slides</h3>
           <button type="button" class="deck-btn deck-btn-icon" id="base-fechar" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
         </header>
 
@@ -544,6 +565,7 @@
             </label>
 
             <!-- Editor de elementos: desenhar formas e textos por cima do fundo -->
+            <details class="base-dobra"><summary>Desenhar formas e textos no fundo</summary>
             <div class="base-el-bar" id="base-el-tools">
               <span class="base-el-titulo">Desenhar:</span>
               <button type="button" class="deck-btn" data-tool="rect">▭ Retângulo</button>
@@ -586,14 +608,16 @@
                 <button type="button" class="deck-btn" id="base-el-del" title="Excluir (Delete)" aria-label="Excluir"><svg class="ic"><use href="#i-trash"/></svg></button>
               </span>
             </div>
+            </details>
           </div>
 
           <div class="base-controles">
             <div class="base-temas-box">
-              <span class="base-secao">Estilo do slide</span>
+              <span class="base-secao">Escolha um visual</span>
               <div class="base-temas" id="base-temas"></div>
             </div>
 
+            <details class="base-dobra"><summary>Cores e imagem de fundo</summary>
             <div class="base-cores">
               <label>Fundo <input type="color" id="base-fundo"></label>
               <label>Destaque <input type="color" id="base-destaque"></label>
@@ -611,6 +635,8 @@
               <small>Substitui a cor e a forma pronta — o que você desenhar continua por cima dela.
                 Use 16:9 (ex.: 1600×900) e deixe as áreas tracejadas livres. Para tirar a imagem, troque a forma acima.</small>
             </div>
+
+            </details>
 
             <button type="button" class="deck-btn" id="base-reset"><svg class="ic"><use href="#i-undo"/></svg>Restaurar padrão</button>
           </div>
@@ -631,6 +657,8 @@
   <script src="js/cronograma.js"></script>
   <script src="js/api.js"></script>
   <script src="js/imagens.js"></script>
+  <script src="js/fotos.js"></script>
+  <script src="js/medida.js"></script>
   <script src="js/vendor/pptxgen.bundle.js"></script>
   <script src="js/icones.js"></script>
   <script src="js/temas.js"></script>

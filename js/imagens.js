@@ -82,13 +82,13 @@ window.Imagens = (function () {
   }
 
   /* Lê um File do input, reduz e guarda. Devolve { id, dataUrl, w, h }. */
-  function adicionar(file) {
+  function adicionar(file, extra) {
     return new Promise(resolve => {
       const reader = new FileReader();
       reader.onload = async () => {
         const reduzida = await reduzir(reader.result, file.type);
         if (!reduzida) { resolve(null); return; }
-        const rec = { id: novoId(), dataUrl: reduzida.dataUrl, w: reduzida.w, h: reduzida.h, criado: Date.now() };
+        const rec = { id: novoId(), dataUrl: reduzida.dataUrl, w: reduzida.w, h: reduzida.h, criado: Date.now(), ...(extra || {}) };
         await tx('readwrite', store => store.put(rec));
         resolve(rec);
       };

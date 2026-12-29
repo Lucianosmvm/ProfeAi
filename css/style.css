@@ -814,6 +814,14 @@ textarea { resize: vertical; line-height: 1.5; }
   background: #f2f4f7;
 }
 
+.slides-mais { flex-basis: 100%; }
+.slides-mais > summary { cursor: pointer; padding: 4px 0; font-size: .88rem; font-weight: 600; color: var(--text); }
+.slides-mais-campos { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 14px; }
+.slides-mais .slides-temas { margin-top: 8px; }
+
+/* "Mais opções" do formulário: guarda os outros blocos opcionais. */
+.form-mais > .form-avancado { background: var(--surface); }
+
 /* ===== Renomear material ===== */
 .result-header { justify-content: flex-start; }
 #result-title { cursor: pointer; }
@@ -1407,13 +1415,15 @@ textarea { resize: vertical; line-height: 1.5; }
 
 /* ===== Tela Gerar =====
    Formulário em duas colunas (texto do pedido | opções) e painel da semana à
-   direita no PC. Nas telas menores as colunas se desfazem e os campos voltam
-   para a ordem de sempre. */
+   direita no PC. Nas telas menores as colunas se desfazem e o pedido
+   fica logo abaixo do tipo de material. */
 #form-aula .form-col { display: contents; }
 #form-aula .form-principal > .tipo-material { order: 1; }
 #form-aula .form-lateral > .grid-2,
-#form-aula .form-lateral > #aula-agenda-hint { order: 2; }
-#form-aula .form-principal > label { order: 3; }
+#form-aula .form-lateral > #aula-agenda-hint { order: 3; }
+#form-aula .form-principal > label { order: 2; }   /* o pedido vem primeiro */
+#aula-mais .grid-2 { grid-template-columns: 1fr; }
+#aula-mais .grid-2 > * { min-width: 0; }
 #form-aula .form-lateral > details { order: 4; }
 #form-aula .form-lateral > button[type="submit"] { order: 5; }
 
@@ -1943,3 +1953,10 @@ textarea { resize: vertical; line-height: 1.5; }
   .result-content:not(.vista-gabarito) > .bloco-gabarito { break-before: page; border-top: none; margin-top: 0; }
   .result-content.editing { outline: none; background: none; }
 }
+
+/* Visual dos slides: dois por linha, só com a capa, para o botão de gerar ficar à vista. */
+#chain-opts-slides .slides-temas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#chain-opts-slides .slides-temas .tema-card { min-width: 0; width: auto; }
+#chain-opts-slides .tema-card .tema-amostras { grid-template-columns: 1fr; }
+#chain-opts-slides .tema-amostra + .tema-amostra,
+#chain-opts-slides .tema-amostra small { display: none; }

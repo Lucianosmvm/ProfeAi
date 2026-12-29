@@ -70,10 +70,31 @@ window.Deck = (function () {
   /* ---------- Blocos de código ----------
      Retirados do texto ANTES de qualquer outra análise: assim --- , | e * que
      estejam dentro do código não viram separador, tabela ou lista. */
-  // ```python  ou  ```python main.py  (linguagem e, opcional, nome do arquivo)
-  const FENCE_RE = /^(?:`{3,}|~{3,})\s*(?:[A-Za-z0-9_+#.-]*(?:\s+[\w.\/-]+)?)?$/;
-  const FENCE_INFO_RE = /^(?:`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)(?:\s+([\w.\/-]+))?$/;
+  // ```python  ou  ```python main.py {2,4-5}  (linguagem e, opcionais, nome do
+  // arquivo e linhas em destaque). ```saida é o que aparece na tela ao rodar.
+  const FENCE_RE = /^(?:`{3,}|~{3,})\s*(?:[A-Za-z0-9_+#.-]*(?:\s+[\w.\/-]+)?(?:\s*\{[\d,\s-]+\})?)?$/;
+  const FENCE_INFO_RE = /^(?:`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)(?:\s+([\w.\/-]+))?(?:\s*\{([\d,\s-]+)\})?$/;
   const CODE_TOKEN_RE = /^\u0000CODE(\d+)\u0000$/;
+
+  /* "2,4-5" → [2, 4, 5] */
+  function lerLinhas(t) {
+    const out = [];
+    String(t || '').split(',').forEach(p => {
+      const m = p.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+      if (m) for (let i = +m[1]; i <= Math.min(+(m[2] || m[1]), +m[1] + 40); i++) out.push(i);
+    });
+    return out;
+  }
+
+  /* Numera as linhas de programa (para o professor dizer "olhem a linha 3");
+     comando de terminal e saída não levam número. */
+  function numeraCodigo(code, lang) {
+    return code.split('\n').length >= 3 && !/^(|saida|text|txt|bash|sh|shell|powershell|ps1|cmd|bat|console|cisco)$/.test(lang || '');
+  }
+
+  function rotuloCodigo(lang, arquivo) {
+    return arquivo || (lang === 'saida' ? 'Resultado na tela' : lang) || '';
+  }
 
   function extractCodeBlocks(text) {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -89,7 +110,7 @@ window.Deck = (function () {
           if (body.trim()) {
             out.push('', '\u0000CODE' + codes.length + '\u0000', '');
             const info = lines[i].trim().match(FENCE_INFO_RE) || [];
-            codes.push({ text: body, lang: (info[1] || '').toLowerCase(), arquivo: info[2] || '' });
+            codes.push({ text: body, lang: (info[1] || '').toLowerCase(), arquivo: info[2] || '', destaques: lerLinhas(info[3]) });
           }
           i = j + 1;
           continue;
@@ -111,14 +132,21 @@ window.Deck = (function () {
     + 'enum match pub func package select where join group order by insert into values update delete create table '
     + 'echo fi then done').split(' '));
 
+  const PALAVRAS_LANG = {
+    cisco: new Set(('enable configure terminal interface range vlan name hostname switchport mode access trunk ip address '
+      + 'default-gateway router network shutdown no exit end show running-config write memory copy ping dhcp pool line password login').split(' ')),
+  };
+  PALAVRAS_LANG.powershell = PALAVRAS_LANG.ps1 = new Set('if else elseif foreach for while function param return try catch switch'.split(' '));
+
   /* Quebra o código em linhas de pedaços {t, k}: k = tipo (k palavra, s texto,
      c comentário, n número, f chamada de função) ou '' para o resto. */
   function tokensCodigo(code, lang) {
-    const semCor = /^(html|xml|text|txt|plain|json)$/.test(lang);
-    const hash = /^(py|python|sh|bash|shell|ruby|rb|yaml|yml|r|perl)$/.test(lang);
+    const semCor = /^(html|xml|text|txt|plain|json|saida)$/.test(lang);
+    const hash = /^(py|python|sh|bash|shell|powershell|ps1|ruby|rb|yaml|yml|r|perl)$/.test(lang);
     const barra = /^(js|javascript|ts|typescript|java|c|cpp|c\+\+|cs|csharp|go|rust|rs|php|kotlin|swift|css|scss|dart)$/.test(lang);
     const sql = lang === 'sql';
-    const com = hash ? '#[^\\n]*' : sql ? '--[^\\n]*' : barra ? '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/'
+    const palavras = PALAVRAS_LANG[lang] || PALAVRAS;
+    const com = hash ? '#[^\\n]*' : lang === 'cisco' ? '![^\\n]*' : sql ? '--[^\\n]*' : barra ? '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/'
       : '#[^\\n]*|\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/';
     const re = new RegExp('(' + com + ')|("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)'
       + '|\\b(\\d+(?:\\.\\d+)?)\\b|([A-Za-z_]\\w*)', 'g');
@@ -131,7 +159,7 @@ window.Deck = (function () {
       if (m[1] !== undefined) k = 'c';
       else if (m[2] !== undefined) k = 's';
       else if (m[3] !== undefined) k = 'n';
-      else if (PALAVRAS.has(m[4]) || (sql && PALAVRAS.has(m[4].toLowerCase()))) k = 'k';
+      else if (palavras.has(m[4]) || (sql && PALAVRAS.has(m[4].toLowerCase()))) k = 'k';
       else if (code[m.index + m[0].length] === '(') k = 'f';
       pecas.push({ t: m[0], k });
       ult = m.index + m[0].length;
@@ -146,11 +174,14 @@ window.Deck = (function () {
     return linhas;
   }
 
-  function codeHtml(code, lang, arquivo) {
-    const corpo = tokensCodigo(code, lang || '').map(l =>
-      l.map(p => p.k ? `<span class="tk-${p.k}">${escapeHtml(p.t)}</span>` : escapeHtml(p.t)).join('')).join('\n');
-    const rotulo = arquivo || lang || '';
-    return `<div class="slide-code-wrap"><div class="slide-code-bar"><i></i><i></i><i></i>`
+  function codeHtml(code, lang, arquivo, destaques) {
+    const num = numeraCodigo(code, lang);
+    const corpo = tokensCodigo(code, lang || '').map((l, i) => {
+      const linha = l.map(p => p.k ? `<span class="tk-${p.k}">${escapeHtml(p.t)}</span>` : escapeHtml(p.t)).join('') || ' ';
+      return `<span class="ln${(destaques || []).includes(i + 1) ? ' ln-hl' : ''}"${num ? ` data-n="${i + 1}"` : ''}>${linha}</span>`;
+    }).join('');
+    const rotulo = rotuloCodigo(lang, arquivo);
+    return `<div class="slide-code-wrap${lang === 'saida' ? ' saida' : ''}"><div class="slide-code-bar"><i></i><i></i><i></i>`
       + `${rotulo ? `<span>${escapeHtml(rotulo)}</span>` : ''}</div>`
       + `<pre class="slide-code"><code>${corpo}</code></pre></div>`;
   }
@@ -183,6 +214,7 @@ window.Deck = (function () {
   function idsNoTexto(txt) {
     const ids = [];
     (txt || '').replace(/!\[([\w-]+)(?:\s[^\]]*)?\]/g, (_, id) => { ids.push(id); return ''; });
+    for (const m of (txt || '').matchAll(new RegExp(FOTO_RE.source, 'gim'))) if (m[3]) ids.push(m[3]);
     return ids;
   }
 
@@ -439,6 +471,34 @@ window.Deck = (function () {
      `[mascote: nenhum]`, numa linha própria em qualquer ponto do slide. */
   const MASCOTE_RE = /^\[\s*mascote\s*:\s*([a-zà-ú]+)(?:\s+["“'](.+?)["”'])?\s*\]$/i;
 
+  /* `[imagem: ethernet cable | Cabo de rede]` numa linha própria: foto na
+     lateral do slide (js/fotos.js). Depois de encontrada, a tag ganha o id da
+     foto guardada e o nº do resultado: `… | @img123#0]`. */
+  const FOTO_RE = /^\s*\[\s*imagem\s*:\s*([^\]|]+?)\s*(?:\|\s*([^\]|@]*?)\s*)?(?:\|\s*@([\w-]+)#(\d+)\s*)?\]\s*$/i;
+  /* Linhas próprias da capa e das aberturas de capítulo. */
+  const CAPA_RE = /^\[\s*(cap[ií]tulo|subt[ií]tulo|etiquetas)\s*:\s*([^\]]+?)\s*\]$/i;
+  const ETAPA_RE = /^\d+[.)]\s+/;
+  const AVISO_RE = /^(?:\*\*)?(?:importante|aten[çc][ãa]o|dica|resumindo|lembre(?:-se)?|cuidado)\b/i;
+
+  /* Lista numerada de 2 a 6 itens com título em negrito → etapas numeradas. */
+  function lerEtapas(linhas) {
+    if (linhas.length < 2 || linhas.length > 6 || !linhas.every(l => ETAPA_RE.test(l))) return null;
+    const itens = linhas.map(l => semIcone(l.replace(ETAPA_RE, '')).match(/^\*\*(.+?)\*\*\s*[—–:-]?\s*(.*)$/));
+    return itens.every(Boolean) ? itens.map(m => ({ titulo: m[1].replace(/:$/, ''), texto: m[2] })) : null;
+  }
+
+  /* [comparar] + 2 ou 3 colunas: uma linha **Título** e os itens dela. */
+  function lerComparar(linhas) {
+    if (!/^\[\s*comparar\s*\]$/i.test(linhas[0] || '')) return null;
+    const cols = [];
+    linhas.slice(1).forEach(l => {
+      const cab = l.match(/^\*\*(.+?)\*\*:?$/);
+      if (cab) cols.push({ titulo: cab[1], itens: [] });
+      else if (cols.length) cols[cols.length - 1].itens.push(semIcone(l.replace(BULLET_RE, '')));
+    });
+    return cols.length >= 2 && cols.length <= 3 ? cols : null;
+  }
+
   /* `[icone: rede]` numa linha própria: ícone ao lado do título (js/icones.js). */
   const ICONE_RE = /^\[\s*[ií]cone\s*:\s*([^\]]+?)\s*\]$/i;
   // Tag que sobrou no meio do texto (lista que não virou cards, título,
@@ -479,12 +539,25 @@ window.Deck = (function () {
   }
 
   /* 2, 3 colunas; 4 vira 2x2; 5 e 6, 3 colunas. */
-  function colunasCards(n) {
+  function colunasCards(n, estreito) {
+    if (estreito) return n < 3 ? 1 : 2;       // ao lado da foto sobra menos largura
     return n === 4 ? 2 : Math.min(n, 3);
   }
 
-  function cardsHtml(items) {
-    return `<div class="slide-cards" style="--cols:${colunasCards(items.length)}">`
+  function etapasHtml(items, estreito) {
+    return `<div class="slide-etapas" style="--cols:${colunasCards(items.length, estreito)}">`
+      + items.map((e, i) => `<div class="slide-etapa"><i>${String(i + 1).padStart(2, '0')}</i>`
+        + `<b>${inlineFormat(e.titulo)}</b>${e.texto ? `<span>${inlineFormat(e.texto)}</span>` : ''}</div>`).join('') + '</div>';
+  }
+
+  function compararHtml(cols) {
+    return `<div class="slide-comparar" style="--cols:${cols.length}">`
+      + cols.map(c => `<div class="slide-coluna"><b>${inlineFormat(c.titulo)}</b><ul>`
+        + c.itens.map(t => `<li>${inlineFormat(t)}</li>`).join('') + '</ul></div>').join('') + '</div>';
+  }
+
+  function cardsHtml(items, estreito) {
+    return `<div class="slide-cards" style="--cols:${colunasCards(items.length, estreito)}">`
       + items.map(c => `<div class="slide-card">${Icones.svg(c.icone)}`
         + `<b>${inlineFormat(c.titulo)}</b>${c.texto ? `<span>${inlineFormat(c.texto)}</span>` : ''}</div>`).join('')
       + '</div>';
@@ -500,9 +573,15 @@ window.Deck = (function () {
       // personagem ela só some, em vez de aparecer escrita no slide.
       let mascote = null;
       let icone = '';
+      let foto = null;
+      const capa = {};
       const lines = block.split('\n').filter(l => {
         const ic = l.trim().match(ICONE_RE);
         if (ic) { icone = (window.Icones && Icones.resolver(ic[1])) || ''; return false; }
+        const ft = l.match(FOTO_RE);
+        if (ft) { foto = { termo: ft[1], legenda: ft[2] || '', id: ft[3] || '', n: Number(ft[4] || 0) }; return false; }
+        const cp = l.trim().match(CAPA_RE);
+        if (cp) { capa[cp[1].toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')] = cp[2]; return false; }
         const m = l.trim().match(MASCOTE_RE);
         if (!m) return true;
         const pose = m[1].toLowerCase();
@@ -547,6 +626,17 @@ window.Deck = (function () {
           return;
         }
 
+        const etapas = lerEtapas(chunkLines);
+        if (etapas) { blocks.push({ type: 'etapas', items: etapas }); return; }
+
+        const colunas = lerComparar(chunkLines);
+        if (colunas) { blocks.push({ type: 'comparar', cols: colunas }); return; }
+
+        if (chunkLines.every(l => /^>\s*/.test(l))) {
+          blocks.push({ type: 'citacao', text: chunkLines.map(l => semIcone(l.replace(/^>\s*/, ''))).join(' ') });
+          return;
+        }
+
         const isTable = chunkLines.length > 1 && chunkLines.every(isPipeLine);
         if (isTable) {
           const rows = cellsFromLines(chunkLines);
@@ -567,12 +657,17 @@ window.Deck = (function () {
         // para a caixa de destaque, junto com os parágrafos que o seguem.
         const anterior = blocks[blocks.length - 1];
         const callout = !!anterior && (anterior.type === 'ul' || (anterior.type === 'p' && anterior.callout));
-        chunkLines.map(semIcone).filter(Boolean).forEach(l => {
-          blocks.push({ type: 'p', text: l, callout });
+        const aviso = AVISO_RE.test(chunkLines[0]);
+        chunkLines.filter(l => !/^\[\s*comparar\s*\]$/i.test(l)).map(semIcone).filter(Boolean).forEach(l => {
+          blocks.push({ type: 'p', text: l, callout: callout || aviso });
         });
       });
 
-      return { title, notas: notas.join('\n'), bodyHtml: blocksHtml(blocks), blocks, isTitleSlide: chunks.length === 0, mascote, icone };
+      const isTitleSlide = chunks.length === 0;
+      // Subtítulo num slide com conteúdo é só o primeiro parágrafo dele.
+      if (!isTitleSlide && capa.subtitulo) blocks.unshift({ type: 'p', text: capa.subtitulo });
+      if (foto) blocks.forEach(b => { if (b.items) b.estreito = true; });
+      return { foto, capa, title, notas: notas.join('\n'), bodyHtml: blocksHtml(blocks), blocks, isTitleSlide, mascote, icone };
     });
   }
 
@@ -590,11 +685,14 @@ window.Deck = (function () {
     blocks.forEach(b => {
       if (b.type === 'p' && b.callout) { caixa += `<p>${inlineFormat(b.text)}</p>`; return; }
       fechaCaixa();
-      if (b.type === 'code') html += codeHtml(b.text, b.lang, b.arquivo);
+      if (b.type === 'code') html += codeHtml(b.text, b.lang, b.arquivo, b.destaques);
       // A imagem posicionada não entra no fluxo: é desenhada solta por cima.
       else if (b.type === 'img') { if (!b.positioned) html += imgTagHtml(b.id); }
       else if (b.type === 'table') html += tableHtml(b.head, b.rows);
-      else if (b.type === 'cards') html += cardsHtml(b.items);
+      else if (b.type === 'cards') html += cardsHtml(b.items, b.estreito);
+      else if (b.type === 'etapas') html += etapasHtml(b.items, b.estreito);
+      else if (b.type === 'comparar') html += compararHtml(b.cols);
+      else if (b.type === 'citacao') html += `<blockquote class="slide-citacao">${inlineFormat(b.text)}</blockquote>`;
       else if (b.type === 'diagrama') {
         html += `<div class="slide-diagrama">${Icones.svgDiagrama(b, 'var(--slide-destaque,#3d4a5c)', 'var(--slide-titulo,#3d4a5c)', ++dgSeq)}</div>`;
       }
@@ -708,6 +806,46 @@ window.Deck = (function () {
   function temCapaPropria(b) {
     return !!(b.pngCapa && b.tema && b.origem !== 'imagem');
   }
+
+  /* A base atual é um dos estilos de cartões (visual do Gamma)? */
+  function usaCartoes(b) {
+    return !!(b.origem !== 'imagem' && window.Temas && Temas.ehCartoes(b.tema));
+  }
+
+  /* Texto legível em cima de uma cor cheia. */
+  function corSobre(c) {
+    const n = parseInt(hex(c), 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#14162b' : '#ffffff';
+  }
+
+  /* Foto do slide já carregada, ou null. Nas capas ela só cabe no painel
+     lateral dos estilos de cartões. */
+  function fotoDoSlide(s) {
+    if (!s.foto || !s.foto.id || !imageLibrary[s.foto.id]) return null;
+    if (s.isTitleSlide && !usaCartoes(baseAtual())) return null;
+    return imageLibrary[s.foto.id];
+  }
+  const FOTO_W = 34;       // largura da foto no slide de conteúdo, em %
+  const PAINEL_PCT = 38;   // painel da capa nos estilos de cartões, em %
+
+  function painelHtml(s) {
+    const capa = s.isTitleSlide;
+    const foto = fotoDoSlide(s);
+    if (foto) {
+      const lado = capa ? `left:0;width:${PAINEL_PCT}%` : `right:0;width:${FOTO_W}%`;
+      return `<div class="slide-foto" style="${lado}"><img src="${foto.dataUrl}" alt="${escapeHtml(s.foto.legenda)}">`
+        + `<div>${s.foto.legenda ? `<b>${escapeHtml(s.foto.legenda)}</b>` : ''}<small>${escapeHtml(foto.credito || '')}</small></div></div>`;
+    }
+    if (!capa || !usaCartoes(baseAtual()) || !window.Icones) return '';
+    const cor = baseAtual().destaque;
+    return `<div class="slide-painel" style="width:${PAINEL_PCT}%;color:${cor}">${Icones.svg(iconePainel(s))}</div>`;
+  }
+
+  function iconePainel(s) {
+    return s.icone && Icones.existe(s.icone) ? s.icone : 'livro';
+  }
+
+  const listaEtiquetas = s => String(s.capa.etiquetas || '').split('|').map(t => t.trim()).filter(Boolean).slice(0, 4);
 
   /* Cor do texto no slide: na capa o fundo é o gradiente inteiro, então vale a
      cor de capa do tema. */
@@ -858,10 +996,11 @@ window.Deck = (function () {
     if (m && m.nenhum) return null;
     if (m && m.placa) return { pose: 'placa', placa: m.placa };
     if (m && MASCOTE_POSES[m.pose]) return { pose: m.pose, placa: '' };
+    if (fotoDoSlide(s)) return null;
     if (s.isTitleSlide) return { pose: 'apontando', placa: '' };
-    if (s.blocks.some(x => x.type === 'table' || x.type === 'code' || x.type === 'img' || x.type === 'cards' || x.type === 'diagrama')) return null;
+    if (s.blocks.some(x => x.type === 'table' || x.type === 'code' || x.type === 'img' || ['cards', 'diagrama', 'etapas', 'comparar'].includes(x.type))) return null;
     const chars = s.blocks.reduce((n, x) => n + (x.text || '').length
-      + (x.items || []).reduce((k, t) => k + t.length, 0), 0);
+      + (x.items || []).reduce((k, t) => k + (t.length || 0), 0), 0);
     if (chars > MASCOTE_MAX_CHARS) return null;
     return { pose: MASCOTE_AUTO[i % MASCOTE_AUTO.length], placa: '' };
   }
@@ -939,18 +1078,98 @@ window.Deck = (function () {
     const c = coresDoSlide(b, capa);
     const ac = acentoDoSlide(b, capa);
     const m = mascoteDoSlide(s, opts && opts.num ? opts.num - 1 : slides.indexOf(s));
-    const vars = ` style="--slide-titulo:${c.titulo};--slide-texto:${c.texto};--slide-destaque:${b.destaque || c.titulo};`
+    const cartoes = usaCartoes(b);
+    const classes = (m ? ' com-mascote' : '') + (cartoes ? ' cartoes' : '') + (!capa && fotoDoSlide(s) ? ' com-foto' : '');
+    const vars = ` style="--slide-sobre:${corSobre(b.destaque || c.titulo)};--slide-titulo:${c.titulo};--slide-texto:${c.texto};--slide-destaque:${b.destaque || c.titulo};`
       + (ac ? `--acento-w:${(ac.largura / CONTEUDO_W_PCT * 100).toFixed(2)}%;--acento-1:${ac.d1};--acento-2:${ac.d2};` : '')
       + '"';
     return `<div class="slide-bg"${png ? ' data-base="1"' : ''}${bgStyle(capa)}></div>
-      <div class="slide-content${m ? ' com-mascote' : ''}"${vars}>
-        <h1 class="slide-title${ac ? ' com-acento' : ''}">${iconeHtml(s)}${inlineFormat(s.title)}</h1>
+      <div class="slide-content${classes}"${vars}>
+        ${capa && s.capa.capitulo ? `<div class="slide-chips"><span class="cheio">${escapeHtml(s.capa.capitulo)}</span></div>` : ''}
+        <h1 class="slide-title${ac ? ' com-acento' : ''}">${capa || cartoes ? '' : iconeHtml(s)}${inlineFormat(s.title)}</h1>
+        ${capa && s.capa.subtitulo ? `<p class="slide-sub">${inlineFormat(s.capa.subtitulo)}</p>` : ''}
+        ${capa && listaEtiquetas(s).length ? `<div class="slide-chips">${listaEtiquetas(s).map(t => `<span>${escapeHtml(t)}</span>`).join('')}</div>` : ''}
         <div class="slide-body">${s.bodyHtml}</div>
       </div>
+      ${painelHtml(s)}
       ${mascoteHtml(m)}
       ${soltas}
-      ${numeroHtml(opts, capa, !!m)}
+      ${numeroHtml(opts, capa, !!m || !!fotoDoSlide(s))}
       ${barHtml()}`;
+  }
+
+  /* CSS dos blocos visuais e do estilo de cartões. Um texto só, usado na
+     preview (injetado em bind) e na janela de impressão, para as duas baterem. */
+  const BLOCOS_CSS = `
+  .slide-body .slide-citacao{margin:.2em 0 .9em 0;padding:.5em 1.1em;border-left:3px solid var(--slide-destaque,#3d4a5c);font-size:1.18em;line-height:1.45;color:var(--slide-titulo,#3d4a5c);}
+  .slide-etapas{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:1.1em 1.2em;margin:.4em 0 .9em 0;}
+  .slide-etapa{line-height:1.35;}
+  .slide-etapa i{display:block;font-style:normal;font-size:.88em;font-weight:600;color:var(--slide-destaque,#3d4a5c);border-bottom:2px solid var(--slide-destaque,#3d4a5c);padding-bottom:.3em;margin-bottom:.55em;}
+  .slide-etapa b,.slide-coluna>b{display:block;font-family:Poppins,"Segoe UI",Arial,sans-serif;font-size:1.1em;font-weight:700;color:var(--slide-titulo,#3d4a5c);margin-bottom:.25em;}
+  .slide-etapa span{display:block;font-size:.94em;}
+  .slide-comparar{display:grid;grid-template-columns:repeat(var(--cols,2),1fr);gap:.9em;margin:.4em 0 .9em 0;}
+  .slide-coluna{border:1.5px solid rgba(127,127,127,.35);border-color:color-mix(in srgb,var(--slide-destaque,#3d4a5c) 35%,transparent);border-radius:.5em;padding:.85em 1em;line-height:1.4;}
+  .slide-body .slide-coluna ul{margin:0;}
+  .slide-coluna:first-child{background:var(--slide-destaque,#3d4a5c);border-color:var(--slide-destaque,#3d4a5c);color:var(--slide-sobre,#fff);}
+  .slide-body .slide-coluna:first-child>b,.slide-body .slide-coluna:first-child strong{color:inherit;}
+  .slide-body .slide-coluna:first-child li::before{background:currentColor;}
+  .slide-sub{margin:0;font-size:1.25em;line-height:1.45;color:var(--slide-texto,#3d4a5c);}
+  .slide-chips{display:flex;flex-wrap:wrap;gap:.5em;}
+  .title-slide .slide-content:not(.cartoes) .slide-chips{justify-content:center;}
+  .slide-chips span{font-size:.85em;font-weight:600;padding:.25em .8em;border-radius:.35em;border:1.5px solid currentColor;color:var(--slide-titulo,#3d4a5c);}
+  .cartoes .slide-chips span{color:var(--slide-destaque);}
+  .cartoes .slide-chips .cheio{background:var(--slide-destaque);border-color:var(--slide-destaque);color:var(--slide-sobre,#fff);}
+  .slide-painel{position:absolute;left:0;top:0;bottom:0;z-index:1;display:flex;align-items:center;justify-content:center;}
+  .slide-painel svg{width:48%;height:auto;stroke-width:1.1;}
+  .slide-foto{position:absolute;top:0;bottom:0;z-index:1;overflow:hidden;background:#dfe3ec;}
+  .slide-foto img{width:100%;height:100%;object-fit:cover;display:block;}
+  .slide-foto div{position:absolute;left:0;right:0;bottom:0;padding:.35em .7em;background:rgba(15,18,35,.72);color:#fff;line-height:1.3;}
+  .slide-foto b{display:block;font-size:.85em;font-weight:600;}
+  .slide-foto small{display:block;font-size:.55em;opacity:.8;}
+  .slide-content.com-foto{padding-right:39%;}
+  .slide-body .slide-code .ln{display:block;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 .4em;border-radius:3px;}
+  .slide-body .slide-code .ln[data-n]{padding-left:2.4em;}
+  .slide-body .slide-code .ln[data-n]::before{content:attr(data-n);position:absolute;left:0;width:1.6em;text-align:right;color:#64748b;}
+  .slide-body .slide-code .ln-hl{background:rgba(250,204,21,.2);box-shadow:inset 3px 0 0 #facc15;}
+  .slide-body .slide-code-wrap.saida{background:#0b1220;}
+  .cartoes.slide-content{padding-bottom:6.5%;}
+  .cartoes .slide-title{font-family:Montserrat,"Segoe UI",Arial,sans-serif;font-weight:600;font-size:2.2em;letter-spacing:-.01em;}
+  .cartoes .slide-body{font-size:1.18em;}
+  .cartoes .slide-card,.cartoes .slide-coluna:not(:first-child){background:color-mix(in srgb,var(--slide-destaque) 3%,transparent);}
+  .cartoes .slide-card{border-width:1.5px;border-radius:.35em;padding:.9em 1.05em;}
+  .cartoes .slide-card b,.cartoes .slide-etapa b,.cartoes .slide-coluna>b{font-family:Montserrat,"Segoe UI",Arial,sans-serif;font-weight:600;}
+  .cartoes .slide-card span strong,.cartoes .slide-body strong{color:var(--slide-titulo);}
+  .slide-body .slide-coluna:first-child strong{color:inherit;}
+  .cartoes .slide-body .slide-callout{border-left:0;border-radius:.35em;background:color-mix(in srgb,var(--slide-destaque) 11%,transparent);}
+  .cartoes .slide-body li::before{border-radius:50%;width:.4em;height:.4em;top:.58em;}
+  .cartoes .slide-body .slide-table{border:0;}
+  .cartoes .slide-body .slide-table th,.cartoes .slide-body .slide-table td{border:0;border-bottom:1px solid rgba(127,127,127,.3);padding:.5em .7em;background:none;}
+  .cartoes .slide-body .slide-table thead th{background:var(--slide-destaque);color:var(--slide-sobre,#fff);}
+  .title-slide .slide-content.cartoes{align-items:flex-start;text-align:left;padding-left:44%;padding-right:6%;gap:18px;}
+  .title-slide .cartoes .slide-title{font-size:2.6em;}
+  .cartoes .slide-body:empty{display:none;}`;
+
+  /* Texto que não cabe encolhe até caber, em vez de sair do slide ou passar por
+     cima do rodapé. Também roda, como texto, na janela de impressão. */
+  function ajustarAltura(raiz) {
+    const c = raiz.querySelector('.slide-content');
+    if (!c) return;
+    const corpo = c.querySelector('.slide-body');
+    const titulo = c.querySelector('.slide-title');
+    const capa = raiz.classList.contains('title-slide');
+    const alvo = capa ? titulo : corpo;
+    if (!alvo) return;
+    alvo.style.fontSize = '';
+    // Em "em", não em px: ao imprimir, a página muda de largura e o texto acompanha.
+    const base = parseFloat(getComputedStyle(alvo).fontSize) / parseFloat(getComputedStyle(alvo.parentElement).fontSize);
+    const limite = c.classList.contains('cartoes') ? c.clientHeight * 0.93   // logo acima do número do slide
+      : c.clientHeight - parseFloat(getComputedStyle(c).paddingBottom);
+    // Nos cartões, slide com pouco texto também cresce: a turma lê de longe.
+    let k = !capa && c.classList.contains('cartoes') && !corpo.querySelector('.slide-img') ? 1.3 : 1;
+    const passa = () => capa ? c.scrollHeight > c.clientHeight + 1
+      : corpo.offsetTop + corpo.offsetHeight > limite * (k > 1 ? 0.9 : 1) + 1;
+    if (k > 1) alvo.style.fontSize = (base * k) + 'em';
+    while (k > 0.5 && passa()) { k -= 0.05; alvo.style.fontSize = (base * k) + 'em'; }
   }
 
   let lastScale = -1;
@@ -1013,6 +1232,8 @@ window.Deck = (function () {
     els.next.disabled = current === slides.length - 1;
     renderThumbs();
     renderPosicionadas(s);
+    ajustarAltura(els.stage);
+    els.fotoTrocar.hidden = els.fotoTirar.hidden = !s.foto;
     scaleStage();
   }
 
@@ -1149,9 +1370,9 @@ window.Deck = (function () {
   *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact;}
   html,body{margin:0;padding:0;}
   body{font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:#3d4a5c;background:#ddd;}
-  .pageBox{width:100%;max-width:1280px;aspect-ratio:16/9;margin:0 auto;page-break-after:always;break-after:page;background:#fff;}
+  .pageBox{width:100%;max-width:1280px;aspect-ratio:16/9;margin:0 auto;page-break-after:always;break-after:page;background:#fff;container-type:inline-size;}
   .pageBox:last-child{page-break-after:auto;break-after:auto;}
-  .pslide{position:relative;width:100%;height:100%;overflow:hidden;background:#fff;display:flex;flex-direction:column;}
+  .pslide{position:relative;width:100%;height:100%;overflow:hidden;background:#fff;display:flex;flex-direction:column;font-size:1.7778cqw;}
   .slide-bg{position:absolute;inset:0;}
   .slide-bg:not([data-base]){background-image:
     repeating-linear-gradient(60deg, rgba(200,205,215,.35) 0px, rgba(200,205,215,.35) 1.5px, transparent 1.5px, transparent 46px),
@@ -1205,7 +1426,7 @@ window.Deck = (function () {
   .bar{height:5%;width:100%;display:flex;z-index:1;flex:0 0 auto;}
   .bar div{flex:1;}
   @media print{body{background:#fff;}.pageBox{max-width:none;}}
-  @page{size:landscape;margin:0;}`;
+  @page{size:1280px 720px;margin:0;}`;
 
   function exportPrint() {
     if (!slides.length) { alert('Sem slides para exportar.'); return; }
@@ -1219,9 +1440,10 @@ window.Deck = (function () {
     const vars = `:root{--slide-titulo:${b.corTitulo};--slide-texto:${b.corTexto};}`;
     const doc = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
 <title>${escapeHtml(titulo)}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700;800&display=swap"><style>${vars}${PRINT_CSS}</style></head><body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Poppins:wght@700;800&display=swap"><style>${vars}${PRINT_CSS}${BLOCOS_CSS}</style></head><body>
 ${corpo}
-<script>window.onload=function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},250);});};<\/script>
+<script>${ajustarAltura.toString()}
+window.onload=function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){document.querySelectorAll('.pslide').forEach(ajustarAltura);setTimeout(function(){window.print();},250);});};<\/script>
 </body></html>`;
 
     const win = window.open('', '_blank');
@@ -1248,178 +1470,323 @@ ${corpo}
   /* '#4f46e5' -> '4F46E5' — o pptxgenjs quer hex sem '#'. */
   function hex(c) { return String(c || '').replace('#', '').toUpperCase() || '3D4A5C'; }
 
-  function renderPptxBody(slide, blocks, x, y, w) {
-    // 85 caracteres por linha na largura cheia; ao lado do mascote a coluna é mais estreita.
-    const CHARS_PER_LINE = Math.round(85 * w / (13.333 - 1.2));
-    const LINE_H = 0.25;
-    const PARA_GAP = 0.12;
-    const IMG_MAX_H = 2.6;
-    const ITEM_GAP_PT = 9;                         // respiro entre tópicos da lista
-    const ITEM_GAP_LINES = ITEM_GAP_PT / 72 / LINE_H;   // o mesmo respiro, em "linhas"
-    const corTexto = hex(baseAtual().corTexto);
-    const corDestaque = hex(baseAtual().destaque || baseAtual().corTitulo);
-    // Termo em **negrito** sai na cor de destaque, como na tela.
-    const corDe = seg => seg.bold ? corDestaque : corTexto;
-    let cursorY = y;
-    let pendingRuns = [];
-    let estLines = 0;
-    let caixa = [];          // parágrafos da caixa de destaque ainda não desenhados
+  const VAZIO = { addText() {}, addShape() {}, addImage() {}, addTable() {} };
+  const PPTX_FIM = 6.95;          // o corpo termina aqui: abaixo ficam o número e o rodapé
 
-    function flushText() {
-      if (!pendingRuns.length) return;
-      const height = Math.max(estLines, 1) * LINE_H + PARA_GAP;
-      slide.addText(pendingRuns, {
-        x, y: cursorY, w, h: height,
-        fontSize: 15, color: corTexto, fontFace: 'Arial', valign: 'top',
-      });
-      cursorY += height;
-      pendingRuns = [];
-      estLines = 0;
+  /* Desenha o corpo no maior tamanho em que ele cabe. O ensaio usa um slide
+     vazio: mesma conta do desenho de verdade, sem escrever nada. */
+  function renderPptxBody(slide, blocks, x, y, w) {
+    // Slide com pouco texto cresce (a turma lê do fundo da sala); com muito, encolhe.
+    let k = usaCartoes(baseAtual()) && !blocks.some(b => b.type === 'img') ? 1.3 : 1;
+    const fim = () => k > 1 ? PPTX_FIM * 0.9 : PPTX_FIM;
+    while (k > 0.5 && desenharCorpo(VAZIO, blocks, x, y, w, k) > fim()) k = Math.round(k * 20 - 1) / 20;
+    return desenharCorpo(slide, blocks, x, y, w, k);
+  }
+
+  /* Peso de cada coluna da tabela: "Tipo" fica estreita e sobra espaço para a
+     explicação, como o navegador já faz na tela. */
+  function pesosColunas(head, rows) {
+    return head.map((h, i) => {
+      const celulas = [h, ...rows.map(r => r[i] || '')].map(semMarcas);
+      const palavra = Math.max(...celulas.flatMap(t => t.split(/\s+/).map(p => p.length)));
+      return Math.max(11, palavra * 2, Math.min(36, Math.max(...celulas.map(t => t.length))));
+    });
+  }
+
+  /* Empilha os blocos com a altura MEDIDA de cada texto (js/medida.js).
+     k = escala. Devolve o y logo abaixo do último bloco. */
+  function desenharCorpo(slide, blocks, x, y, w, k) {
+    const b = baseAtual();
+    const cartoes = usaCartoes(b);
+    const PT = (cartoes ? 18 : 15) * k;
+    const GAP = 0.16 * k;
+    const ITEM_GAP = 9 * k;                        // respiro entre tópicos, em pontos
+    const INSET = cartoes ? 0 : 0.1, INSET_V = 0.05; // nos cartões tudo alinha na mesma margem
+    const corTexto = hex(b.corTexto);
+    const corTitulo = hex(b.corTitulo);
+    const destaque = hex(b.destaque || b.corTitulo);
+    const sobre = hex(corSobre('#' + destaque));
+    const fonteTit = cartoes ? 'Montserrat' : 'Poppins';
+    const corForte = cartoes ? corTitulo : destaque;
+    const alt = (t, larg, pt, fonte, neg) => Medida.altura(t, larg, pt, fonte || 'Arial', neg);
+    let cursorY = y;
+    let caixa = [];
+
+    /* Runs de um texto com **negrito**. */
+    function runs(t, pt, cor, forte, fimOpts) {
+      const segs = mdRuns(t);
+      return segs.map((seg, i) => ({
+        text: seg.text,
+        options: {
+          bold: seg.bold, color: seg.bold ? forte : cor, fontSize: pt, fontFace: 'Arial',
+          breakLine: i === segs.length - 1, ...(fimOpts || {}),
+        },
+      }));
     }
 
-    /* Caixa de destaque: fundo claro na cor do tema + filete à esquerda,
-       espelhando o .slide-callout da tela. */
+    function paragrafo(t) {
+      const h = alt(t, w - INSET * 2, PT, 'Arial', 'marcas') + INSET_V * 2;
+      slide.addText(runs(t, PT, corTexto, corForte), { x: x + INSET, y: cursorY + INSET_V, w: w - INSET * 2, h: h - INSET_V * 2, valign: 'top', margin: 0 });
+      cursorY += h + GAP * 0.6;
+    }
+
+    /* Uma caixa por item: o marcador e a altura de cada um não dependem de
+       como o PowerPoint quebra os outros. Devolve a altura total. */
+    function lista(itens, lx, ly, lw, pt, cor, forte, marca) {
+      const RECUO = 0.28 * k;
+      let yy = ly;
+      itens.forEach(t => {
+        const h = alt(t, lw - RECUO, pt, 'Arial', 'marcas');
+        const lado = pt / 72 * 0.38;
+        slide.addShape(cartoes ? 'ellipse' : 'rect', {
+          x: lx + 0.02, y: yy + pt / 72 * 0.42, w: lado, h: lado, fill: { color: marca }, line: { type: 'none' },
+        });
+        slide.addText(runs(t, pt, cor, forte), { x: lx + RECUO, y: yy, w: lw - RECUO, h, valign: 'top', margin: 0 });
+        yy += h + ITEM_GAP / 72;
+      });
+      return yy - ly;
+    }
+
+    /* Caixa de destaque, espelhando o .slide-callout da tela. */
     function flushCaixa() {
       if (!caixa.length) return;
-      const BORDA = 0.055, PAD = 0.12;
-      const runs = [];
-      let linhas = 0;
-      caixa.forEach((texto, k) => {
-        const segs = mdRuns(texto);
-        segs.forEach((seg, i) => {
-          const fim = i === segs.length - 1;
-          runs.push({
-            text: seg.text,
-            options: {
-              bold: seg.bold, breakLine: fim,
-              paraSpaceAfter: fim && k < caixa.length - 1 ? 8 : 0,
-              fontSize: 15, color: corDe(seg), fontFace: 'Arial',
-            },
-          });
-        });
-        linhas += Math.max(1, Math.ceil(texto.length / (CHARS_PER_LINE - 6)));
+      const BORDA = cartoes ? 0 : 0.055, PAD = 0.14 * k, PADX = 0.2;
+      const lw = w - BORDA - PADX * 2;
+      const alturas = caixa.map(t => alt(t, lw, PT, 'Arial', 'marcas'));
+      const h = alturas.reduce((s, v) => s + v + 0.08 * k, -0.08 * k) + PAD * 2;
+      slide.addShape(cartoes ? 'roundRect' : 'rect', {
+        x: x + BORDA, y: cursorY, w: w - BORDA, h, ...(cartoes ? { rectRadius: 0.06 } : {}),
+        fill: { color: destaque, transparency: 90 }, line: { type: 'none' },
       });
-      const h = linhas * LINE_H + (caixa.length - 1) * 0.11 + PAD * 2;
-      slide.addShape('rect', {
-        x: x + BORDA, y: cursorY, w: w - BORDA, h,
-        fill: { color: corDestaque, transparency: 91 }, line: { type: 'none' },
+      if (BORDA) slide.addShape('rect', { x, y: cursorY, w: BORDA, h, fill: { color: destaque }, line: { type: 'none' } });
+      let yy = cursorY + PAD;
+      caixa.forEach((t, i) => {
+        slide.addText(runs(t, PT, corTexto, corForte), { x: x + BORDA + PADX, y: yy, w: lw, h: alturas[i], valign: 'top', margin: 0 });
+        yy += alturas[i] + 0.08 * k;
       });
-      slide.addShape('rect', {
-        x, y: cursorY, w: BORDA, h,
-        fill: { color: corDestaque }, line: { type: 'none' },
-      });
-      slide.addText(runs, {
-        x: x + BORDA, y: cursorY, w: w - BORDA, h,
-        // margem em pontos, na ordem do pptxgenjs: [esquerda, direita, baixo, cima]
-        valign: 'middle', margin: [PAD * 1.6 * 72, PAD * 1.6 * 72, PAD * 72, PAD * 72],
-        fontSize: 15, color: corTexto, fontFace: 'Arial',
-      });
-      cursorY += h + PARA_GAP;
+      cursorY += h + GAP;
       caixa = [];
     }
 
-    blocks.forEach(block => {
-      if (block.type === 'p' && block.callout) {
-        flushText();
-        caixa.push(block.text);
-        return;
+    /* Grade de caixas (cards e etapas): cada fileira tem a altura da mais alta. */
+    function grade(itens, cols, desenhar) {
+      const VAO = 0.2;
+      const cw = (w - VAO * (cols - 1)) / cols;
+      for (let i = 0; i < itens.length; i += cols) {
+        const fila = itens.slice(i, i + cols);
+        const h = Math.max(...fila.map(c => desenhar(VAZIO, c, x, cursorY, cw, 0, 0)));
+        fila.forEach((c, n) => desenhar(slide, c, x + n * (cw + VAO), cursorY, cw, h, i + n));
+        cursorY += h + VAO;
       }
+      cursorY += GAP - VAO + 0.04;
+    }
+
+    /* Título + texto empilhados; devolve a altura usada. */
+    function tituloTexto(sl, c, cx, cy, cw) {
+      const ptT = PT * 1.07, ptC = PT * 0.9;
+      const hT = alt(c.titulo, cw, ptT, fonteTit, true);
+      sl.addText(semMarcas(c.titulo), { x: cx, y: cy, w: cw, h: hT, fontSize: ptT, bold: true, color: corTitulo, fontFace: fonteTit, valign: 'top', margin: 0 });
+      if (!c.texto) return hT;
+      const hC = alt(c.texto, cw, ptC, 'Arial', 'marcas');
+      sl.addText(runs(c.texto, ptC, corTexto, corForte), { x: cx, y: cy + hT + 0.05 * k, w: cw, h: hC, valign: 'top', margin: 0 });
+      return hT + 0.05 * k + hC;
+    }
+
+    function card(sl, c, cx, cy, cw, h) {
+      const PAD = 0.18 * k, ICONE = 0.42 * k;
+      if (h) {
+        sl.addShape('roundRect', {
+          x: cx, y: cy, w: cw, h, rectRadius: cartoes ? 0.05 : 0.1,
+          fill: { color: destaque, transparency: cartoes ? 97 : 92 }, line: { color: destaque, transparency: 65, width: cartoes ? 1.25 : 0.75 },
+        });
+        const png = Icones.pngPronto(c.icone, '#' + destaque);
+        if (png) sl.addImage({ data: png, x: cx + PAD, y: cy + PAD, w: ICONE, h: ICONE });
+      }
+      return PAD * 2 + ICONE + 0.1 * k + tituloTexto(sl, c, cx + PAD, cy + PAD + ICONE + 0.1 * k, cw - PAD * 2);
+    }
+
+    function etapa(sl, e, cx, cy, cw, h, n) {
+      const pt = PT * 0.85, hN = pt * 1.3 / 72;
+      if (h) {
+        sl.addText(String(n + 1).padStart(2, '0'), { x: cx, y: cy, w: cw, h: hN, fontSize: pt, bold: true, color: destaque, fontFace: fonteTit, valign: 'top', margin: 0 });
+        sl.addShape('line', { x: cx, y: cy + hN + 0.05 * k, w: cw, h: 0, line: { color: destaque, width: 1.5 } });
+      }
+      return hN + 0.17 * k + tituloTexto(sl, e, cx, cy + hN + 0.17 * k, cw) + 0.06 * k;
+    }
+
+    function comparar(cols) {
+      const VAO = 0.22, PAD = 0.2 * k, ptT = PT * 1.07, pt = PT * 0.95;
+      const cw = (w - VAO * (cols.length - 1)) / cols.length;
+      const lw = cw - PAD * 2;
+      const hT = Math.max(...cols.map(c => alt(c.titulo, lw, ptT, fonteTit, true))) + 0.1 * k;
+      const hL = Math.max(...cols.map(c => c.itens.reduce((s, t) => s + alt(t, lw - 0.28 * k, pt, 'Arial', 'marcas') + ITEM_GAP / 72, 0)));
+      const h = PAD * 2 + hT + hL;
+      cols.forEach((c, i) => {
+        const cx = x + i * (cw + VAO), cheia = i === 0;
+        slide.addShape('roundRect', {
+          x: cx, y: cursorY, w: cw, h, rectRadius: 0.06,
+          fill: cheia ? { color: destaque } : { color: destaque, transparency: 97 },
+          line: { color: destaque, transparency: cheia ? 0 : 65, width: 1.25 },
+        });
+        slide.addText(semMarcas(c.titulo), {
+          x: cx + PAD, y: cursorY + PAD, w: lw, h: hT, margin: 0, valign: 'top',
+          fontSize: ptT, bold: true, fontFace: fonteTit, color: cheia ? sobre : corTitulo,
+        });
+        lista(c.itens, cx + PAD, cursorY + PAD + hT, lw, pt, cheia ? sobre : corTexto, cheia ? sobre : corForte, cheia ? sobre : destaque);
+      });
+      cursorY += h + GAP;
+    }
+
+    function codigo(block) {
+      const pt = 13 * k, MARGEM = 0.14, lang = block.lang || '';
+      const num = numeraCodigo(block.text, lang);
+      const rotulo = rotuloCodigo(lang, block.arquivo);
+      const linhas = tokensCodigo(block.text, lang);
+      const largura = String(linhas.length).length;
+      const runsCod = [];
+      const cru = [];
+      linhas.forEach((linha, n) => {
+        const hl = (block.destaques || []).includes(n + 1) ? { highlight: '5B5320' } : {};
+        const pedacos = linha.length ? linha : [{ t: ' ', k: '' }];
+        const prefixo = num ? String(n + 1).padStart(largura) + '  ' : '';
+        if (prefixo) runsCod.push({ text: prefixo, options: { color: '64748B' } });
+        pedacos.forEach((p, i) => runsCod.push({
+          text: p.t,
+          options: { color: COR_CODIGO[p.k] || COR_CODIGO.texto, italic: p.k === 'c', breakLine: i === pedacos.length - 1, ...hl },
+        }));
+        cru.push((prefixo + pedacos.map(p => p.t).join('')).replace(/ /g, '\u00b7'));   // mede os espaços do recuo
+      });
+      const hR = rotulo ? 0.3 * k : 0;
+      const hC = alt(cru.join('\n'), w - MARGEM * 2, pt, 'Consolas') + 0.2 * k;
+      slide.addShape('roundRect', {
+        x, y: cursorY, w, h: hR + hC, rectRadius: 0.06, fill: { color: lang === 'saida' ? '0B1220' : COR_CODIGO.fundo }, line: { type: 'none' },
+      });
+      if (rotulo) slide.addText(rotulo, { x: x + MARGEM, y: cursorY + 0.04, w: w - MARGEM * 2, h: hR, margin: 0, valign: 'middle', fontSize: 10 * k, fontFace: 'Consolas', color: '94A3B8' });
+      slide.addText(runsCod, { x: x + MARGEM, y: cursorY + hR + 0.1 * k, w: w - MARGEM * 2, h: hC - 0.2 * k, margin: 0, valign: 'top', fontSize: pt, fontFace: 'Consolas', color: COR_CODIGO.texto });
+      cursorY += hR + hC + GAP;
+    }
+
+    function tabela(block) {
+      const pt = (cartoes ? 15 : 13) * k;
+      const nCols = Math.max(1, block.head.length);
+      const pesos = pesosColunas(block.head, block.rows), soma = pesos.reduce((a, v) => a + v, 0);
+      const larg = pesos.map(p => p / soma * w);
+      const MARGEM = 5;                            // pontos
+      const altura = (cells, neg) => Math.max(...cells.map((c, i) => alt(c, (larg[i] || w / nCols) - MARGEM * 2 / 72, pt, 'Arial', neg))) + (MARGEM * 2 + 4) / 72;
+      const rowH = [altura(block.head, true), ...block.rows.map(r => altura(r, 'marcas'))];
+      const escuro = corSobre(b.fundo) === '#ffffff';
+      const head = block.head.map(c => ({
+        text: semMarcas(c),
+        options: { bold: true, valign: 'middle', color: cartoes ? sobre : '2F3B4C', fill: { color: cartoes ? destaque : 'EEF1F5' } },
+      }));
+      const rows = block.rows.map(r => r.map(c => ({
+        text: mdRuns(c).map(seg => ({ text: seg.text, options: { bold: seg.bold } })),
+        options: { valign: 'middle', color: cartoes || escuro ? corTexto : '3D4A5C' },
+      })));
+      slide.addTable([head, ...rows], {
+        x, y: cursorY, w, colW: larg, rowH,
+        fontSize: pt, fontFace: 'Arial', align: 'left',
+        border: { type: 'solid', pt: 0.5, color: 'C9CFDA' },
+        margin: MARGEM, autoPage: false,
+      });
+      cursorY += rowH.reduce((s, v) => s + v, 0) + GAP;
+    }
+
+    blocks.forEach(block => {
+      if (block.type === 'p' && block.callout) { caixa.push(block.text); return; }
       flushCaixa();
       if (block.type === 'img') {
         // As soltas são posicionadas à parte, em coordenadas absolutas.
-        if (block.positioned) return;
-        flushText();
-        const img = imageLibrary[block.id];
-        if (img) {
-          let dispW = w, dispH = dispW * (img.h / img.w);
-          if (dispH > IMG_MAX_H) { dispH = IMG_MAX_H; dispW = dispH * (img.w / img.h); }
-          slide.addImage({ data: img.dataUrl, x: x + (w - dispW) / 2, y: cursorY, w: dispW, h: dispH });
-          cursorY += dispH + PARA_GAP;
-        }
-      } else if (block.type === 'code') {
-        flushText();
-        const nLinhas = block.text.split('\n').length;
-        const h = Math.max(0.45, nLinhas * 0.24 + 0.22);
-        const runs = [];
-        tokensCodigo(block.text, block.lang || '').forEach(linha => {
-          if (!linha.length) { runs.push({ text: ' ', options: { breakLine: true } }); return; }
-          linha.forEach((p, i) => runs.push({
-            text: p.t,
-            options: { color: COR_CODIGO[p.k] || COR_CODIGO.texto, italic: p.k === 'c', breakLine: i === linha.length - 1 },
-          }));
-        });
-        slide.addText(runs, {
-          x, y: cursorY, w, h,
-          fontSize: 12, fontFace: 'Consolas', color: COR_CODIGO.texto,
-          fill: { color: COR_CODIGO.fundo }, line: { type: 'none' },
-          valign: 'top', margin: 8,
-        });
-        cursorY += h + PARA_GAP;
-      } else if (block.type === 'table') {
-        flushText();
-        const ROW_H = 0.34;
-        const nCols = block.head.length || 1;
-        const colW = Array(nCols).fill(w / nCols);
-        const headRow = block.head.map(c => ({
-          text: c, options: { bold: true, color: '2F3B4C', fill: { color: 'EEF1F5' }, valign: 'middle' },
-        }));
-        const bodyRows = block.rows.map(r => r.map(c => ({
-          text: c, options: { color: '3D4A5C', valign: 'middle' },   // fundo claro fixo da tabela
-        })));
-        slide.addTable([headRow, ...bodyRows], {
-          x, y: cursorY, w, colW,
-          fontSize: 13, fontFace: 'Arial', align: 'left',
-          border: { type: 'solid', pt: 0.5, color: 'D8DDE4' },
-          margin: 4, autoPage: false,
-        });
-        cursorY += (block.rows.length + 1) * ROW_H + PARA_GAP;
-      } else if (block.type === 'cards') {
-        flushText();
-        cursorY = renderPptxCards(slide, block.items, x, cursorY, w) + PARA_GAP;
+        const img = !block.positioned && imageLibrary[block.id];
+        if (!img) return;
+        const dispH = Math.min(2.6 * k, w * (img.h / img.w)), dispW = dispH * (img.w / img.h);
+        slide.addImage({ data: img.dataUrl, x: x + (w - dispW) / 2, y: cursorY, w: dispW, h: dispH });
+        cursorY += dispH + GAP;
+      } else if (block.type === 'code') codigo(block);
+      else if (block.type === 'table') tabela(block);
+      else if (block.type === 'cards') grade(block.items, colunasCards(block.items.length, block.estreito), card);
+      else if (block.type === 'etapas') grade(block.items, colunasCards(block.items.length, block.estreito), etapa);
+      else if (block.type === 'comparar') comparar(block.cols);
+      else if (block.type === 'citacao') {
+        const pt = PT * 1.15, h = alt(block.text, w - 0.35, pt, 'Arial', 'marcas') + 0.2 * k;
+        slide.addShape('rect', { x: x + INSET, y: cursorY, w: 0.04, h, fill: { color: destaque }, line: { type: 'none' } });
+        slide.addText(runs(block.text, pt, corTitulo, corTitulo), { x: x + INSET + 0.25, y: cursorY, w: w - 0.35, h, valign: 'middle', margin: 0 });
+        cursorY += h + GAP;
       } else if (block.type === 'diagrama') {
-        flushText();
-        const png = Icones.pngDiagramaPronto(block, '#' + corDestaque, '#' + hex(baseAtual().corTitulo));
-        if (png) {
-          const prop = Icones.proporcaoDiagrama(block);
-          const dh = Math.min(3.4, w * prop), dw = dh / prop;
-          slide.addImage({ data: png, x: x + (w - dw) / 2, y: cursorY, w: dw, h: dh });
-          cursorY += dh + PARA_GAP;
-        }
+        const png = Icones.pngDiagramaPronto(block, '#' + destaque, '#' + corTitulo);
+        if (!png) return;
+        const prop = Icones.proporcaoDiagrama(block);
+        const dh = Math.min(3.4 * k, w * prop), dw = dh / prop;
+        slide.addImage({ data: png, x: x + (w - dw) / 2, y: cursorY, w: dw, h: dh });
+        cursorY += dh + GAP;
       } else if (block.type === 'ul') {
-        block.items.forEach(item => {
-          const segs = mdRuns(item);
-          segs.forEach((seg, i) => {
-            pendingRuns.push({
-              text: seg.text,
-              options: {
-                bold: seg.bold,
-                breakLine: i === segs.length - 1,
-                bullet: i === 0 ? { code: '25A0' } : undefined,
-                paraSpaceAfter: ITEM_GAP_PT,
-                fontSize: 15, color: corDe(seg), fontFace: 'Arial',
-              },
-            });
-          });
-          estLines += Math.max(1, Math.ceil(item.length / CHARS_PER_LINE)) + ITEM_GAP_LINES;
-        });
-      } else {
-        const segs = mdRuns(block.text);
-        segs.forEach((seg, i) => {
-          pendingRuns.push({
-            text: seg.text,
-            options: {
-              bold: seg.bold,
-              breakLine: i === segs.length - 1,
-              paraSpaceAfter: i === segs.length - 1 ? 10 : 0,
-              fontSize: 15, color: corDe(seg), fontFace: 'Arial',
-            },
-          });
-        });
-        estLines += Math.max(1, Math.ceil(block.text.length / CHARS_PER_LINE));
-      }
+        cursorY += lista(block.items, x + INSET, cursorY + INSET_V, w - INSET * 2, PT, corTexto, corForte, destaque) + GAP * 0.6;
+      } else paragrafo(block.text);
     });
-    flushText();
     flushCaixa();
+    return cursorY - GAP;
+  }
+
+  /* Capa e abertura de capítulo dos estilos de cartões: painel à esquerda,
+     textos empilhados e centralizados na vertical, à direita. */
+  function renderPptxCapaCartoes(slide, s) {
+    const b = baseAtual();
+    const X = 13.333 * 0.44, LW = 13.333 * 0.5;
+    const destaque = hex(b.destaque), cor = hex(b.capaCor || b.corTitulo);
+    if (!fotoDoSlide(s)) {
+      const lado = 13.333 * PAINEL_PCT / 100 * 0.48;
+      const png = Icones.pngPronto(iconePainel(s), '#' + destaque);
+      if (png) slide.addImage({ data: png, x: (13.333 * PAINEL_PCT / 100 - lado) / 2, y: (7.5 - lado) / 2, w: lado, h: lado });
+    }
+    const titulo = semMarcas(s.title);
+    const pt = Medida.maiorQueCabe(38, 20, p => Medida.altura(titulo, LW, p, 'Montserrat', true) <= 3.4);
+    const hT = Medida.altura(titulo, LW, pt, 'Montserrat', true);
+    const hS = s.capa.subtitulo ? Medida.altura(s.capa.subtitulo, LW, 20, 'Arial') : 0;
+    const etiquetas = listaEtiquetas(s);
+    const CHIP = 0.36;
+    let y = (7.5 - (hT + (s.capa.capitulo ? CHIP + 0.25 : 0) + (hS ? hS + 0.25 : 0) + (etiquetas.length ? CHIP + 0.3 : 0))) / 2;
+    const chips = (textos, cheio) => {
+      let cx = X;
+      textos.forEach(t => {
+        const cw = t.length * 0.105 + 0.35;
+        if (cx > X && cx + cw > 13.1) { cx = X; y += CHIP + 0.1; }
+        slide.addText(t, {
+          shape: 'roundRect', rectRadius: 0.06, x: cx, y, w: cw, h: CHIP, margin: 0, align: 'center', valign: 'middle',
+          fontSize: 13, bold: true, fontFace: 'Arial', color: cheio ? hex(corSobre(b.destaque)) : destaque,
+          line: { color: destaque, width: 1.25 }, ...(cheio ? { fill: { color: destaque } } : {}),
+        });
+        cx += cw + 0.12;
+      });
+      y += CHIP;
+    };
+    if (s.capa.capitulo) { chips([s.capa.capitulo], true); y += 0.25; }
+    slide.addText(titulo, { x: X, y, w: LW, h: hT, margin: 0, valign: 'top', fontSize: pt, bold: true, fontFace: 'Montserrat', color: cor });
+    y += hT + 0.25;
+    if (hS) {
+      slide.addText(semMarcas(s.capa.subtitulo), { x: X, y, w: LW, h: hS, margin: 0, valign: 'top', fontSize: 20, fontFace: 'Arial', color: hex(b.corTexto) });
+      y += hS + 0.3;
+    }
+    if (etiquetas.length) chips(etiquetas, false);
+  }
+
+  /* Foto lateral, já recortada em prepararIcones, com legenda e crédito. */
+  function renderPptxFoto(slide, s) {
+    const f = fotoDoSlide(s);
+    const pct = larguraFoto(s);
+    const data = f && f['corte' + pct];
+    if (!data) return;
+    const w = 13.333 * pct / 100, x = s.isTitleSlide ? 0 : 13.333 - w;
+    slide.addImage({ data, x, y: 0, w, h: 7.5, altText: s.foto.legenda || s.foto.termo });
+    const texto = [];
+    if (s.foto.legenda) texto.push({ text: s.foto.legenda, options: { fontSize: 13, bold: true, breakLine: true } });
+    if (f.credito) texto.push({ text: f.credito, options: { fontSize: 8 } });
+    if (!texto.length) return;
+    const h = (s.foto.legenda ? Medida.altura(s.foto.legenda, w - 0.3, 13, 'Arial', true) : 0)
+      + (f.credito ? Medida.altura(f.credito, w - 0.3, 8, 'Arial') : 0) + 0.14;
+    slide.addText(texto, {
+      x, y: 7.5 - h, w, h, margin: [10, 10, 4, 4], valign: 'middle', color: 'FFFFFF', fontFace: 'Arial',
+      fill: { color: '0F1223', transparency: 28 },
+    });
   }
 
   function sanitizeFilename(name) {
@@ -1465,29 +1832,45 @@ ${corpo}
     for (const slide of lista) {
       const titulo = slide.title || 'Slide';
       if (slide.isTitleSlide) {
-        modelos.push({ tipo: 'capa', titulo, notas: slide.notas });
+        modelos.push({ tipo: 'capa', titulo, etiqueta: slide.capa.capitulo, subtitulo: slide.capa.subtitulo, notas: slide.notas });
         continue;
       }
       const inicio = modelos.length;
       const itens = [];
       const incluirTexto = () => {
-        while (itens.length) modelos.push({ tipo: 'roteiro', titulo, itens: itens.splice(0, 5) });
+        // Enche o slide pela altura do texto (18 pt), não pelo nº de itens:
+        // cinco parágrafos longos não cabem numa tela, cinco tópicos cabem.
+        while (itens.length) {
+          let usado = 0, n = 0;
+          while (n < Math.min(6, itens.length)) {
+            usado += Math.max(0.5, Medida.altura(itens[n], 10.23, 18, 'Segoe UI', 'marcas') + 0.16) + 0.12;
+            if (n && usado > 4.7) break;
+            n += 1;
+          }
+          modelos.push({ tipo: 'roteiro', titulo, itens: itens.splice(0, n) });
+        }
       };
       for (const bloco of slide.blocks) {
         if (bloco.type === 'p' || bloco.type === 'ul') {
           itens.push(...(bloco.items || [bloco.text]));
           continue;
         }
+        if (bloco.type === 'citacao') { itens.push(bloco.text); continue; }
+        if (bloco.type === 'etapas') { itens.push(...bloco.items.map(e => `**${e.titulo}**${e.texto ? ' — ' + e.texto : ''}`)); continue; }
         incluirTexto();
-        if (bloco.type === 'table') {
+        if (bloco.type === 'comparar') {
+          const n = Math.max(...bloco.cols.map(c => c.itens.length));
+          modelos.push({ tipo: 'tabela', titulo, janela: 'comparação', mono: false, cabecalho: bloco.cols.map(c => c.titulo),
+            linhas: Array.from({ length: n }, (_, i) => bloco.cols.map(c => c.itens[i] || '')) });
+        } else if (bloco.type === 'table') {
           for (let i = 0; i < Math.max(1, bloco.rows.length); i += 6) {
-            modelos.push({ tipo: 'tabela', titulo, cabecalho: bloco.head, linhas: bloco.rows.slice(i, i + 6) });
+            modelos.push({ tipo: 'tabela', titulo, cabecalho: bloco.head, larguras: pesosColunas(bloco.head, bloco.rows), linhas: bloco.rows.slice(i, i + 6) });
           }
         } else if (bloco.type === 'cards') {
           modelos.push({ tipo: 'cartoes', titulo, itens: bloco.items });
         } else if (bloco.type === 'code') {
           const linhas = (bloco.text || '').split('\n');
-          while (linhas.length) modelos.push({ tipo: 'terminal', titulo, linhas: linhas.splice(0, 12) });
+          while (linhas.length) modelos.push({ tipo: 'terminal', titulo, janela: rotuloCodigo(bloco.lang || '', bloco.arquivo) || 'terminal', linhas: linhas.splice(0, 12) });
         } else if (bloco.type === 'img' && imagens[bloco.id]?.dataUrl) {
           modelos.push({ tipo: 'midia', titulo, imagem: imagens[bloco.id].dataUrl });
         } else if (bloco.type === 'diagrama') {
@@ -1496,6 +1879,8 @@ ${corpo}
         }
       }
       incluirTexto();
+      const foto = slide.foto && imagens[slide.foto.id];
+      if (foto) modelos.push({ tipo: 'midia', titulo, imagem: foto.dataUrl, proporcao: foto.w / foto.h, legenda: [slide.foto.legenda, foto.credito].filter(Boolean).join(' — ') });
       const primeiro = modelos[inicio];
       if (primeiro) primeiro.notas = slide.notas;
     }
@@ -1568,6 +1953,8 @@ ${corpo}
     return pptx.write({ outputType: 'blob' });
   }
 
+  const larguraFoto = s => s.isTitleSlide ? PAINEL_PCT : FOTO_W;
+
   /* Rasteriza os ícones usados (título e cards) antes da montagem, que é
      síncrona e só lê o cache. */
   function prepararIcones(lista) {
@@ -1577,51 +1964,17 @@ ${corpo}
     const nomes = new Set();
     lista.forEach(s => {
       if (s.icone && Icones.existe(s.icone)) nomes.add(s.icone);
+      if (s.isTitleSlide && usaCartoes(b)) nomes.add(iconePainel(s));
       s.blocks.forEach(x => { if (x.type === 'cards') x.items.forEach(c => nomes.add(c.icone)); });
     });
     const tit = '#' + hex(b.corTitulo);
     const diagramas = [];
     lista.forEach(s => s.blocks.forEach(x => { if (x.type === 'diagrama') diagramas.push(Icones.pngDiagrama(x, cor, tit)); }));
-    return Promise.all([...[...nomes].map(n => Icones.png(n, cor)), ...diagramas]);
-  }
-
-  /* Cards em grade, como na tela. Devolve o y logo abaixo da última fileira. */
-  function renderPptxCards(slide, items, x, y, w) {
-    const b = baseAtual();
-    const destaque = hex(b.destaque || b.corTitulo);
-    const corTitulo = hex(b.corTitulo), corTexto = hex(b.corTexto);
-    const cols = colunasCards(items.length);
-    const GAP = 0.2, PAD = 0.18, ICONE = 0.42, TIT_H = 0.36, LINHA = 0.23;
-    const cw = (w - GAP * (cols - 1)) / cols;
-    const charsLinha = Math.max(12, Math.round(cw * 11));
-    for (let i = 0; i < items.length; i += cols) {
-      const fila = items.slice(i, i + cols);
-      const linhas = Math.max(0, ...fila.map(c => c.texto ? Math.ceil(semMarcas(c.texto).length / charsLinha) : 0));
-      const h = PAD * 2 + ICONE + 0.1 + TIT_H + linhas * LINHA;
-      fila.forEach((c, k) => {
-        const cx = x + k * (cw + GAP);
-        slide.addShape('roundRect', {
-          x: cx, y, w: cw, h, rectRadius: 0.1,
-          fill: { color: destaque, transparency: 92 }, line: { color: destaque, transparency: 65, width: 0.75 },
-        });
-        const png = Icones.pngPronto(c.icone, '#' + destaque);
-        if (png) slide.addImage({ data: png, x: cx + PAD, y: y + PAD, w: ICONE, h: ICONE });
-        slide.addText(semMarcas(c.titulo), {
-          x: cx + PAD, y: y + PAD + ICONE + 0.1, w: cw - PAD * 2, h: TIT_H,
-          fontSize: 16, bold: true, color: corTitulo, fontFace: 'Poppins', valign: 'top', margin: 0,
-        });
-        if (c.texto) {
-          slide.addText(mdRuns(c.texto).map(seg => ({
-            text: seg.text, options: { bold: seg.bold, color: seg.bold ? destaque : corTexto },
-          })), {
-            x: cx + PAD, y: y + PAD + ICONE + 0.1 + TIT_H, w: cw - PAD * 2, h: linhas * LINHA + 0.05,
-            fontSize: 13, fontFace: 'Arial', valign: 'top', margin: 0,
-          });
-        }
-      });
-      y += h + GAP;
-    }
-    return y - GAP;
+    const fotos = lista.map(async s => {
+      const f = fotoDoSlide(s);
+      if (f && window.Fotos) f['corte' + larguraFoto(s)] = await Fotos.recortar(f.dataUrl, 13.333 * larguraFoto(s) / 100 / 7.5);
+    });
+    return Promise.all([...[...nomes].map(n => Icones.png(n, cor)), ...diagramas, ...fotos]);
   }
 
   function montarPptx(slides) {
@@ -1636,7 +1989,8 @@ ${corpo}
         if (s.notas) slide.addNotes(s.notas);
         const capa = !!s.isTitleSlide;
         const m = mascoteDoSlide(s, i);
-        const larguraUtil = 13.333 - 1.2 - (m ? 13.333 * (MASCOTE_COLUNA - 3) / 100 : 0);
+        const foto = fotoDoSlide(s);
+        const larguraUtil = 13.333 - 1.2 - (foto && !capa ? 13.333 * FOTO_W / 100 - 0.2 : 0) - (m ? 13.333 * (MASCOTE_COLUNA - 3) / 100 : 0);
         const corDoTitulo = hex(coresDoSlide(b, capa).titulo);
         slide.background = { color: hex(b.fundo) };
 
@@ -1658,27 +2012,38 @@ ${corpo}
         }
 
         const tituloTxt = semMarcas(s.title);   // título já sai todo em negrito
-        if (capa) {
-          slide.addText(tituloTxt, {
-            x: m ? 0.9 : 0.6, y: 0, w: m ? 13.333 * 0.56 : 13.333 - 1.2, h: 7.5 - 0.16,
-            align: m ? 'left' : 'center', valign: 'middle',
-            fontSize: m ? 44 : 40, bold: true, color: corDoTitulo, fontFace: 'Poppins',
+        const cartoes = usaCartoes(b);
+        renderPptxFoto(slide, s);
+        if (capa && cartoes) {
+          renderPptxCapaCartoes(slide, s);
+        } else if (capa) {
+          const lw = m ? 13.333 * 0.56 : 13.333 - 1.2;
+          const pt = Medida.maiorQueCabe(m ? 44 : 40, 20, p => Medida.altura(tituloTxt, lw - 0.2, p, 'Poppins', true) <= 4.4);
+          const extra = (t, fontSize, bold) => t ? [{ text: semMarcas(t), options: { fontSize, bold, breakLine: true, fontFace: 'Arial' } }] : [];
+          slide.addText([
+            ...extra(s.capa.capitulo, 18, true),
+            { text: tituloTxt, options: { fontSize: pt, bold: true, breakLine: true } },
+            ...extra(s.capa.subtitulo, 20, false),
+            ...extra(listaEtiquetas(s).join('  ·  '), 14, false),
+          ], {
+            x: m ? 0.9 : 0.6, y: 0, w: lw, h: 7.5 - 0.16,
+            align: m ? 'left' : 'center', valign: 'middle', color: corDoTitulo, fontFace: 'Poppins',
           });
         } else {
-          // Sem fluxo automático: a altura do título sai do número estimado de
-          // linhas, e a barra de acento e o corpo descem junto quando ele quebra.
-          const TITULO_CHARS = 46;
-          const linhasTitulo = Math.max(1, Math.ceil(tituloTxt.length / TITULO_CHARS));
-          const tituloH = linhasTitulo * 0.53 + 0.15;
-          // Ícone ao lado do título: o título anda para a direita para dar lugar.
-          const icone = s.icone && window.Icones ? Icones.pngPronto(s.icone, '#' + hex(b.destaque || b.corTitulo)) : '';
+          // A altura do título é medida: a barra de acento e o corpo descem
+          // junto quando ele quebra em mais de uma linha.
+          const fonte = cartoes ? 'Montserrat' : 'Poppins';
+          const icone = !cartoes && s.icone && window.Icones ? Icones.pngPronto(s.icone, '#' + hex(b.destaque || b.corTitulo)) : '';
           const ICONE = 0.5, iconeDx = icone ? ICONE + 0.18 : 0;
+          const lw = larguraUtil - iconeDx - 0.2;
+          const pt = Medida.maiorQueCabe(30, 20, p => Medida.linhas(tituloTxt, lw, p, fonte, true) <= 2);
+          const tituloH = Medida.altura(tituloTxt, lw, pt, fonte, true) + 0.1;
           if (icone) slide.addImage({ data: icone, x: 0.62, y: 0.53, w: ICONE, h: ICONE });
           slide.addText(tituloTxt, {
             x: 0.6 + iconeDx, y: 0.45, w: larguraUtil - iconeDx, h: tituloH,
-            fontSize: 30, bold: true, color: corDoTitulo, fontFace: 'Poppins', valign: 'top',
+            fontSize: pt, bold: true, color: corDoTitulo, fontFace: fonte, valign: 'top', ...(cartoes ? { margin: 0 } : {}),
           });
-          let corpoY = 0.45 + tituloH + 0.3;
+          let corpoY = 0.45 + tituloH + (cartoes ? 0.22 : 0.3);
           const ac = acentoDoSlide(b, capa);
           if (ac) {
             // O PPTX não faz gradiente em forma: a barra sai na primeira cor.
@@ -1687,7 +2052,7 @@ ${corpo}
               x: 0.7, y: acY, w: ac.largura / 100 * 13.333, h: 0.06, rectRadius: 0.03,
               fill: { color: hex(ac.d1) }, line: { type: 'none' },
             });
-            corpoY = acY + 0.36;
+            corpoY = acY + 0.3;
           }
           renderPptxBody(slide, s.blocks, 0.6, corpoY, larguraUtil);
 
@@ -1698,7 +2063,7 @@ ${corpo}
             { text: ` / ${slides.length}`, options: { bold: false } },
           ], {
             shape: 'roundRect', rectRadius: NUM_H / 2,
-            x: m ? 13.333 * 0.03 : 13.333 * 0.97 - NUM_W, y: 7.5 * (b.barra ? 0.935 : 0.976) - NUM_H, w: NUM_W, h: NUM_H,
+            x: m || foto ? 13.333 * 0.03 : 13.333 * 0.97 - NUM_W, y: 7.5 * (b.barra ? 0.935 : 0.976) - NUM_H, w: NUM_W, h: NUM_H,
             align: 'center', valign: 'middle', margin: 0,
             fontSize: 11, color: hex(b.corTexto), fontFace: 'Arial',
             fill: { color: b.origem === 'imagem' ? 'FFFFFF' : hex(b.fundo) },
@@ -1715,7 +2080,7 @@ ${corpo}
   /* ===================== Galeria de imagens ===================== */
 
   function montarGaleria() {
-    const ids = Object.keys(imageLibrary);
+    const ids = Object.keys(imageLibrary).filter(id => !imageLibrary[id].credito);   // foto buscada não é da galeria
     els.galeria.hidden = !ids.length;
     els.galeriaRow.innerHTML = '';
     ids.forEach(id => {
@@ -2139,6 +2504,78 @@ ${corpo}
     renderStage();
   }
 
+  /* ===================== Fotos dos slides ===================== */
+
+  const fotoTag = (termo, legenda, id, n) => `[imagem: ${termo} | ${legenda}${id ? ` | @${id}#${n}` : ''}]`;
+
+  function avisarTexto() {
+    if (onChange) onChange(els.src.value);
+  }
+
+  /* Reescreve a linha da foto no texto; '' tira a foto do slide. A busca começa
+     no slide atual, porque dois slides podem pedir a mesma imagem. */
+  function regravarFoto(f, nova) {
+    const linhas = els.src.value.split('\n');
+    let slide = 0;
+    const alvo = linhas.findIndex(l => {
+      if (isSlideSeparator(l)) { slide += 1; return false; }
+      const m = slide === current && l.match(FOTO_RE);
+      return !!m && m[1] === f.termo;
+    });
+    if (alvo < 0) return;
+    if (nova) linhas[alvo] = nova; else linhas.splice(alvo, 1);
+    els.src.value = linhas.join('\n');
+    update();
+    avisarTexto();
+  }
+
+  /* Busca as fotos pedidas que ainda não têm imagem. O texto pode mudar no
+     meio (o professor digitando): cada tag é trocada pelo que está lá na hora. */
+  async function buscarFotos(sessao) {
+    const re = new RegExp(FOTO_RE.source, 'gim');
+    const pendentes = [...els.src.value.matchAll(re)].filter(m => !m[3]);
+    if (!pendentes.length || !window.Fotos) return;
+    let feitas = 0;
+    const mostrar = () => { els.status.textContent = `Buscando imagens… ${feitas}/${pendentes.length}`; };
+    mostrar();
+    const usadas = {};
+    for (const m of pendentes) {
+      const termo = m[1];
+      const n = usadas[termo] = (usadas[termo] ?? -1) + 1;     // termo repetido: outra foto
+      const r = await Fotos.baixar(termo, n);
+      if (sessao !== sessaoAberta) return;
+      feitas += 1;
+      mostrar();
+      if (!r) continue;
+      const linha = m[0].trim();
+      if (!els.src.value.includes(linha)) { Imagens.remover(r.rec.id); continue; }
+      imageLibrary[r.rec.id] = r.rec;
+      const pos = els.src.selectionStart;
+      els.src.value = els.src.value.replace(linha, () => fotoTag(termo, m[2] || '', r.rec.id, r.n));
+      if (document.activeElement === els.src) els.src.setSelectionRange(pos, pos);
+      update();
+    }
+    els.status.textContent = '';
+    avisarTexto();
+  }
+
+  async function trocarFoto() {
+    const f = slides[current] && slides[current].foto;
+    if (!f) return;
+    const noSlide = current;
+    els.fotoTrocar.disabled = true;
+    els.status.textContent = 'Buscando outra imagem…';
+    const r = await Fotos.baixar(f.termo, f.id ? f.n + 1 : 0);
+    els.fotoTrocar.disabled = false;
+    els.status.textContent = r ? '' : 'Nenhuma imagem encontrada.';
+    if (!r) return;
+    if (current !== noSlide) { Imagens.remover(r.rec.id); return; }
+    imageLibrary[r.rec.id] = r.rec;
+    regravarFoto(f, fotoTag(f.termo, f.legenda, r.rec.id, r.n));
+  }
+
+  let sessaoAberta = 0;
+
   /* ===================== Abrir / fechar ===================== */
 
   function bind() {
@@ -2152,6 +2589,9 @@ ${corpo}
       stageFrame: $('deck-stage-frame'),
       thumbs: $('deck-thumbs'),
       page: $('deck-page'),
+      fotoTrocar: $('deck-foto-trocar'),
+      fotoTirar: $('deck-foto-tirar'),
+      status: $('deck-status'),
       prev: $('deck-prev'),
       next: $('deck-next'),
       pptxVivoBtn: $('deck-pptx-vivo'),
@@ -2199,6 +2639,17 @@ ${corpo}
       baseElLimpar: $('base-el-limpar'),
       baseElDica: $('base-el-dica'),
     };
+
+    document.head.appendChild(Object.assign(document.createElement('style'), { textContent: BLOCOS_CSS }));
+    const menu = $('deck-menu');
+    els.overlay.addEventListener('click', e => {
+      if (!e.target.closest('#deck-menu > summary')) menu.open = false;
+    });
+    els.fotoTrocar.addEventListener('click', trocarFoto);
+    els.fotoTirar.addEventListener('click', () => {
+      const f = slides[current] && slides[current].foto;
+      if (f) regravarFoto(f, '');
+    });
 
     els.src.addEventListener('input', () => {
       update();
@@ -2377,6 +2828,8 @@ ${corpo}
     document.getElementById('deck-hint').open = !celular;
     mostrarAba('preview');
     const o = opts || {};
+    const sessao = ++sessaoAberta;
+    els.status.textContent = '';
     titulo = o.titulo || 'Slides';
     temaApresentacao = o.tema || '';
     els.pptxVivoBtn.hidden = temaApresentacao === 'vivo';
@@ -2396,9 +2849,11 @@ ${corpo}
     imageLibrary = await Imagens.carregar(idsNoTexto(texto));
     montarGaleria();
     update();
+    buscarFotos(sessao);
   }
 
   function close() {
+    sessaoAberta += 1;
     if (els) {
       els.overlay.hidden = true;
       els.baseModal.hidden = true;

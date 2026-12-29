@@ -68,6 +68,9 @@ window.Temas = (function () {
     return `<rect width="${W}" height="${H}" fill="url(#g1)"/>`;
   }
 
+  /* Largura do painel lateral das capas do layout "cartoes": 38% do slide. */
+  const PAINEL_W = 608;
+
   /* ---------- Layouts ---------- */
   /* Cada layout recebe { fundo, d1, d2 } e devolve o miolo do SVG. */
 
@@ -161,6 +164,21 @@ window.Temas = (function () {
         <circle cx="1300" cy="700" r="240" fill="#ffffff" opacity="0.05"/>`,
     },
 
+    /* Cartões (visual do Gamma): fundo liso e, na capa e nas aberturas de
+       capítulo, um painel lateral claro que recebe o ícone grande (slides.js).
+       acento 0 = sem barra embaixo do título. */
+    cartoes: {
+      acento: 0,
+      conteudo: p => `<rect width="${W}" height="${H}" fill="${p.fundo}"/>`,
+      capa: p => `<rect width="${W}" height="${H}" fill="${p.fundo}"/>
+        <clipPath id="pn"><rect width="${PAINEL_W}" height="${H}"/></clipPath>
+        <g clip-path="url(#pn)"><rect width="${PAINEL_W}" height="${H}" fill="${p.d2}"/>
+        <circle cx="0" cy="${H}" r="330" fill="${p.d1}" opacity="0.10"/>
+        <circle cx="${PAINEL_W}" cy="0" r="230" fill="${p.d1}" opacity="0.08"/>
+        <g fill="none" stroke="${p.d1}" stroke-width="2.5" opacity="0.22">
+          <circle cx="0" cy="${H}" r="400"/><circle cx="0" cy="${H}" r="470"/><circle cx="${PAINEL_W}" cy="0" r="290"/></g></g>`,
+    },
+
     /* Fundo do "Dev Sobrevivente" (o mesmo das imagens do blog): roxo escuro
        com brilho no canto e grade fina. Não tem gradiente de capa: a capa é o
        mesmo fundo, com mais brilho — quem dá a cara dela é o mascote. */
@@ -181,6 +199,21 @@ window.Temas = (function () {
   /* corTitulo/corTexto valem no slide de conteúdo; capaCor vale no slide de
      título, que tem o gradiente inteiro atrás. */
   const LISTA = [
+    {
+      id: 'cartoes', nome: 'Cartões azul', layout: 'cartoes', cartoes: true,
+      fundo: '#fafaff', destaque: '#1b54da', destaque2: '#dbe5fb',
+      corTitulo: '#1b1b27', corTexto: '#40404f', capaCor: '#1b1b27',
+    },
+    {
+      id: 'cartoes-verde', nome: 'Cartões verde', layout: 'cartoes', cartoes: true,
+      fundo: '#fafdfb', destaque: '#0f766e', destaque2: '#d3efe8',
+      corTitulo: '#17231f', corTexto: '#3b4a45', capaCor: '#17231f',
+    },
+    {
+      id: 'cartoes-escuro', nome: 'Cartões escuro', layout: 'cartoes', cartoes: true,
+      fundo: '#14162b', destaque: '#8fa8ff', destaque2: '#232a52',
+      corTitulo: '#f5f6ff', corTexto: '#cfd3ea', capaCor: '#f5f6ff',
+    },
     {
       id: 'aurora', nome: 'Azul Aurora', layout: 'lateral',
       fundo: '#ffffff', destaque: '#2563eb', destaque2: '#06b6d4',
@@ -239,6 +272,12 @@ window.Temas = (function () {
     return !!(t && t.mascote);
   }
 
+  /* Estilo de cartões (visual do Gamma)? */
+  function ehCartoes(id) {
+    const t = get(id);
+    return !!(t && t.cartoes);
+  }
+
   /* Cores efetivas: as do tema, sobrescritas pelo que estiver na base — é isso
      que deixa o professor recolorir um estilo pronto sem sair dele. */
   function paleta(tema, b) {
@@ -256,7 +295,7 @@ window.Temas = (function () {
     if (!tema) return '';
     const layout = LAYOUTS[tema.layout] || LAYOUTS.lateral;
     if (capa) return layout.capa(paleta(tema, b));
-    return layout.conteudo(paleta(tema, b)) + (comAcento ? acento(layout.acento) : '');
+    return layout.conteudo(paleta(tema, b)) + (comAcento && layout.acento ? acento(layout.acento) : '');
   }
 
   function svgCompleto(id, b, capa, comAcento) {
@@ -270,6 +309,7 @@ window.Temas = (function () {
     const tema = get(id);
     if (!tema) return null;
     const layout = LAYOUTS[tema.layout] || LAYOUTS.lateral;
+    if (!layout.acento) return null;
     const p = paleta(tema, b);
     return { largura: layout.acento / W * 100, d1: p.d1, d2: p.d2 };
   }
@@ -303,7 +343,7 @@ window.Temas = (function () {
     if (!tema) return '';
     const exemplo = (capa) => {
       const titulo = capa ? 'Título da aula' : 'Título do slide';
-      const x = W * 0.19;
+      const x = W * (capa && tema.cartoes ? 0.43 : tema.cartoes ? 0.09 : 0.19);
       const y = H * (capa ? 0.47 : 0.30);
       const corTitulo = capa ? tema.capaCor : tema.corTitulo;
       const corTexto = capa ? tema.capaCor : tema.corTexto;
@@ -320,5 +360,5 @@ window.Temas = (function () {
     return `<span class="tema-amostras">${exemplo(true)}${exemplo(false)}</span>`;
   }
 
-  return { W, H, LISTA, get, desenho, svgCompleto, previewUrl, miniaturasModelo, patchBase, acentoInfo, temMascote };
+  return { W, H, LISTA, get, desenho, svgCompleto, previewUrl, miniaturasModelo, patchBase, acentoInfo, temMascote, ehCartoes };
 })();
