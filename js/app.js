@@ -87,7 +87,7 @@
      Drive traz dados de outro aparelho. */
   function renderView(name = rotaAtual()) {
     refreshUcList();
-    if (name === 'aula') renderTelaAula();
+    if (name === 'aula') { refreshTurmas(); renderTelaAula(); }
     if (name === 'agenda') renderAgenda();
     if (name === 'historico') renderHistory();
     if (name === 'config') loadConfig();
@@ -231,6 +231,7 @@
       $('#result-status').hidden = true;
       state.generating = false;
       mostrarAjuste();
+      renderFamilia();
     }
   }
 
@@ -245,7 +246,8 @@
     editarNome(false);
     $('#result-title').textContent = titulo || Prompts.labels[tipo] || 'Resultado';
     togglePresentBtn(tipo);
-    renderChain(tipo);
+    mostrarVazio(false);
+    renderFamilia();
     setEditUI(false);
     $('#result-content').innerHTML = '';
     $('#result-status').hidden = false;
@@ -416,10 +418,10 @@
     r.addEventListener('change', () => setModoForm(r.value));
   });
 
-  const camposPerfil = ['carga', 'formatoAula', 'semExercicios', 'notasProfessor', 'slidesDetalhados', 'tempoAbertura', 'tempoFechamento'];
+  const camposPerfil = ['formatoAula', 'semExercicios', 'notasProfessor', 'slidesDetalhados', 'tempoAbertura', 'tempoFechamento'];
   const formPerfil = $('#form-aula');
   function lerPerfilAula() {
-    return Object.fromEntries(camposPerfil.map(nome => {
+    return Object.fromEntries(['carga', ...camposPerfil].map(nome => {
       const campo = formPerfil.elements[nome];
       return [nome, campo.type === 'checkbox' ? campo.checked : campo.value];
     }));
@@ -437,7 +439,7 @@
     const t = calcularTempos(lerPerfilAula());
     $('#aula-tempos').textContent = t
       ? `Abertura ${t.abertura} min · Conteúdo ${t.conteudo} min · Fechamento ${t.fechamento} min`
-      : 'Informe a duração para calcular o tempo disponível.';
+      : 'Abertura e fechamento passam do tempo da aula (3 horas).';
   }
   function chavePerfil() {
     const turma = formPerfil.elements.turmaPerfil.value.trim().toLowerCase();
@@ -449,20 +451,55 @@
     const chave = chavePerfil();
     if (!chave) { alert('Informe o nome da turma.'); return; }
     const perfil = lerPerfilAula();
-    if (!calcularTempos(perfil)) { alert('Revise a duração e a divisão do tempo.'); return; }
+    if (!calcularTempos(perfil)) { alert('Revise a divisão do tempo: a aula tem 3 horas.'); return; }
     Storage.setPerfisAula({ ...Storage.getPerfisAula(), [chave]: perfil });
-    alert('Preferências da turma salvas.');
+    refreshTurmas();
+    dicaTurma('Preferências salvas para esta turma');
   });
-  $('#perfil-carregar').addEventListener('click', () => {
+  /* Turma e UC conhecidas: as preferências salvas entram sozinhas. */
+  function aplicarPerfilSalvo() {
     const perfil = Storage.getPerfisAula()[chavePerfil()];
-    if (!perfil) { alert('Informe a UC e a turma usadas ao salvar as preferências.'); return; }
-    for (const nome of camposPerfil) {
-      const campo = formPerfil.elements[nome];
-      if (campo.type === 'checkbox') campo.checked = Boolean(perfil[nome]);
-      else campo.value = perfil[nome] ?? '';
+    dicaTurma(perfil ? 'Preferências desta turma aplicadas' : '');
+    if (perfil) {
+      for (const nome of camposPerfil) {
+        const campo = formPerfil.elements[nome];
+        if (campo.type === 'checkbox') campo.checked = Boolean(perfil[nome]);
+        else campo.value = perfil[nome] ?? '';
+      }
     }
     mostrarTempos();
-  });
+  }
+  function dicaTurma(msg) {
+    $('#turma-dica').textContent = msg || 'Traz as preferências salvas da turma';
+  }
+  function refreshTurmas() {
+    const turmas = new Map();
+    Storage.getHistory().forEach(i => {
+      const t = (i.params?.turmaPerfil || '').trim();
+      if (t && !turmas.has(t.toLowerCase())) turmas.set(t.toLowerCase(), t);
+    });
+    Object.keys(Storage.getPerfisAula()).forEach(chave => {
+      try {
+        const t = JSON.parse(chave)[1];
+        if (t && !turmas.has(t)) turmas.set(t, t);
+      } catch { /* chave de formato antigo */ }
+    });
+    $('#turma-list').innerHTML = [...turmas.values()].map(t => `<option value="${escapeHtml(t)}">`).join('');
+  }
+  ['uc', 'turmaPerfil'].forEach(nome => formPerfil.elements[nome].addEventListener('change', aplicarPerfilSalvo));
+
+  /* Abre o formulário com a UC e a turma da última vez. */
+  function lembrarUltimaAula() {
+    const { uc = '', turma = '' } = Storage.getUltimaAula();
+    const form = $('#form-aula');
+    if (!form.elements.uc.value) form.elements.uc.value = uc;
+    if (!form.elements.turmaPerfil.value) form.elements.turmaPerfil.value = turma;
+    refreshTurmas();
+    aplicarPerfilSalvo();
+    const aberto = $('#aula-mais').open;
+    carregarReferencia();
+    $('#aula-mais').open = aberto;      // a referência da UC vale, mas a tela abre enxuta
+  }
 
   $('#form-aula').addEventListener('submit', e => {
     e.preventDefault();
@@ -471,9 +508,10 @@
     if (tipo === 'aula') {
       const perfil = lerPerfilAula();
       const tempos = calcularTempos(perfil);
-      if (!tempos) { alert('Informe uma duração válida e reserve pelo menos um minuto para o conteúdo.'); return; }
+      if (!tempos) { alert('Abertura e fechamento passam do tempo da aula (3 horas). Reserve pelo menos um minuto para o conteúdo.'); return; }
       Object.assign(params, perfil, { tempos });
     }
+    Storage.setUltimaAula({ uc: params.uc || '', ...(tipo === 'aula' ? { turma: params.turmaPerfil || '' } : {}) });
     delete params.tipo;
 
     if (tipo !== 'aula') {
@@ -618,12 +656,21 @@
     return texto;
   }
 
+  /* Menu Exportar: fecha ao escolher ou ao clicar fora (na gaveta do celular
+     ele fica sempre aberto, sem o botão). */
+  $('#exportar').addEventListener('click', e => {
+    if (e.target.closest('.exportar-itens button') && !$('#resultado-painel').dataset.gaveta) $('#exportar').open = false;
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#exportar') && !$('#resultado-painel').dataset.gaveta) $('#exportar').open = false;
+  });
+
   $('#btn-copy').addEventListener('click', async () => {
     if (!state.current?.conteudo) return;
     // Lê a tela: inclui edições feitas no modo Editar e respeita a vista escolhida.
     const texto = textoDe(recorteAtual()) || state.current.conteudo;
     await navigator.clipboard.writeText(texto);
-    flash($('#btn-copy'), 'Copiado!', 'check');
+    flash($('#exportar > summary'), 'Copiado!', 'check');
   });
 
   $('#btn-print').addEventListener('click', () => window.print());
@@ -824,6 +871,8 @@
       alert('A aula de origem não está mais no histórico. Abra a aula desejada e gere este material a partir dela.');
       return;
     }
+    // Slides: dá para trocar o visual e a quantidade antes de refazer.
+    if (c.tipo === 'slides') { pedirMaterial('slides', origem); return; }
     runGeneration(
       c.tipo, c.params,
       Prompts.chain(c.tipo, c.params.origem, origem.conteudo, c.params),
@@ -872,8 +921,10 @@
   // Troca o rótulo do botão por um aviso curto e depois restaura (ícone incluso).
   function flash(btn, msg, icone) {
     const original = btn.innerHTML;
+    if (btn.dataset.aviso) return;             // já mostrando: não guarda o aviso como rótulo
+    btn.dataset.aviso = '1';
     btn.innerHTML = (icone ? ic(icone) : '') + `<span class="lbl">${escapeHtml(msg)}</span>`;
-    setTimeout(() => { btn.innerHTML = original; }, 1500);
+    setTimeout(() => { btn.innerHTML = original; delete btn.dataset.aviso; }, 1500);
   }
 
   /* Ícone SVG do sprite em index.html. */
@@ -897,40 +948,172 @@
     }[c]));
   }
 
-  /* ===== Encadear: gerar atividade, prova e slides a partir da aula ===== */
-  function renderChain(tipo) {
+  /* ===== Tudo da mesma aula =====
+     Materiais gerados de uma aula guardam o id dela (`origemId`); versões
+     embaralhadas, o da prova (`versaoDe`). Subindo por esses vínculos chega-se
+     à mesma origem, e é isso que junta tudo numa tela com abas. */
+  const ORDEM_ABAS = ['aula', 'slides', 'atividade', 'prova'];
+  const tipoAba = tipo => (tipo === 'plano' ? 'aula' : tipo);
+
+  function chaveFamilia(item, porId) {
+    const vistos = new Set();
+    let it = item;
+    for (;;) {
+      const pai = it.params?.origemId || it.params?.versaoDe;
+      if (!pai || vistos.has(pai)) return it.id || '';
+      vistos.add(pai);
+      if (!porId.has(pai)) return pai;         // origem apagada: os irmãos seguem juntos
+      it = porId.get(pai);
+    }
+  }
+
+  /* { fonte, itens, alvos }: de onde se gera, o que já existe e o que dá para criar. */
+  function familiaAtual() {
+    const c = state.current;
+    if (!c) return { fonte: null, itens: [], alvos: [] };
+    const lista = Storage.getHistory();
+    const porId = new Map(lista.map(i => [i.id, i]));
+    const chave = chaveFamilia(c, porId);
+    const itens = chave ? lista.filter(i => chaveFamilia(i, porId) === chave) : [];
+    const fonte = porId.get(chave) || (c.id && porId.get(c.id)) || null;
+    return { fonte, itens, alvos: (fonte && Prompts.chainTargets[fonte.tipo]) || [] };
+  }
+
+  function rotuloVersao(item, irmaos) {
+    if (item.params?.versao) return `Versão ${item.params.versao}`;
+    if (irmaos.filter(i => !i.params?.versao).length === 1) return 'Original';
+    return new Date(item.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderAbas() {
+    const nav = $('#abas-aula');
+    const { itens, alvos } = familiaAtual();
+    const ativa = state.vazio || tipoAba(state.current?.tipo);
+    const doTipo = t => itens.filter(i => tipoAba(i.tipo) === t);
+    const abas = ORDEM_ABAS.filter(t => t === ativa || alvos.includes(t) || doTipo(t).length);
+    nav.hidden = abas.length < 2;
+    nav.innerHTML = abas.map(t => {
+      const falta = !doTipo(t).length && !(state.generating && t === ativa);
+      return `<button type="button" data-aba="${t}" class="${t === ativa ? 'ativa' : ''}${falta ? ' falta' : ''}"`
+        + `${t === ativa ? ' aria-current="page"' : ''}${state.generating ? ' disabled' : ''}`
+        + `${falta ? ` title="Ainda não criado: clique para criar"` : ''}>${ic(ICONE_TIPO[t])}<span>${rotulo(t)}</span>${falta ? '<small aria-hidden="true">+</small>' : ''}</button>`;
+    }).join('');
+
+    // Mais de um do mesmo tipo (gerado de novo, versão embaralhada): escolhe qual.
+    const iguais = state.vazio ? [] : doTipo(ativa);
+    const versoes = $('#abas-versoes');
+    versoes.hidden = iguais.length < 2 || state.generating;
+    versoes.innerHTML = versoes.hidden ? '' : iguais.map(i =>
+      `<button type="button" data-id="${i.id}" class="${i.id === state.current.id ? 'ativa' : ''}">${escapeHtml(rotuloVersao(i, iguais))}</button>`).join('');
+  }
+
+  /* Sair do material com a edição aberta não pode perder o que foi escrito. */
+  function guardarEdicaoAberta() {
+    if ($('#result-content').contentEditable === 'true') persistEdit();
+  }
+
+  function abrirDaFamilia(id) {
+    guardarEdicaoAberta();
+    const item = Storage.getHistory().find(i => i.id === id);
+    if (item) { openHistoryItem(item); window.scrollTo(0, 0); }
+  }
+
+  $('#abas-aula').addEventListener('click', e => {
+    const b = e.target.closest('[data-aba]');
+    if (!b || state.generating || (!state.vazio && tipoAba(state.current?.tipo) === b.dataset.aba)) return;
+    const { fonte, itens } = familiaAtual();
+    const item = itens.find(i => tipoAba(i.tipo) === b.dataset.aba);   // o mais recente
+    if (item) abrirDaFamilia(item.id);
+    else if (fonte) pedirMaterial(b.dataset.aba, fonte);
+  });
+
+  $('#abas-versoes').addEventListener('click', e => {
+    const b = e.target.closest('[data-id]');
+    if (b && !state.generating) abrirDaFamilia(b.dataset.id);
+  });
+
+  /* Tela "esta aula ainda não tem…": explica, pede as opções (slides) e gera. */
+  function pedirMaterial(tipo, fonte) {
+    const voltarPara = state.current?.id;
+    const refazendo = state.current?.tipo === tipo;
+    guardarEdicaoAberta();
+    // A geração lê a tela da fonte, com as edições feitas à mão.
+    if (state.current?.id !== fonte.id) openHistoryItem(fonte);
+    else setEditUI(false);
+    state.vazio = tipo;
+    state.voltarPara = voltarPara;
+    const nome = rotulo(tipo).toLowerCase();
+    const base = { slides: 'apresentação' }[fonte.tipo] || rotulo(fonte.tipo).toLowerCase();
+    $('#vazio-titulo').textContent = refazendo
+      ? 'Gerar os slides de novo'
+      : `Ainda não há ${nome} para ${fonte.tipo === 'aula' ? 'esta aula' : 'este material'}`;
+    $('#vazio-texto').textContent = refazendo
+      ? 'Escolha o visual e gere outra versão. A atual continua guardada.'
+      : `Sai do conteúdo desta ${base}, com a mesma adaptação inclusiva.`;
+    const slides = tipo === 'slides';
+    slidesOpts().hidden = !slides;
+    if (slides) prepararSlidesOpts();
+    $('#vazio-gerar').hidden = slides;
+    $('#vazio-gerar').innerHTML = `${ic(ICONE_TIPO[tipo])}Gerar ${escapeHtml(nome)}`;
+    mostrarVazio(true);
+    renderAbas();
+    window.scrollTo(0, 0);
+  }
+
+  function mostrarVazio(on) {
+    if (!on) state.vazio = null;
+    $('#material-vazio').hidden = !on;
+    $('#view-resultado').classList.toggle('sem-material', on);
+    document.body.classList.toggle('sem-material', on);
+  }
+
+  $('#vazio-gerar').addEventListener('click', () => generateChain(state.vazio));
+  $('#vazio-voltar').addEventListener('click', () => {
+    if (state.voltarPara && state.voltarPara !== state.current?.id) { abrirDaFamilia(state.voltarPara); return; }
+    mostrarVazio(false);
+    renderAbas();
+  });
+
+  /* ===== Criar a partir da aula: o que ainda falta, em destaque no painel ===== */
+  function renderChain() {
     const bar = $('#chain-bar');
     const box = $('#chain-actions');
-    const targets = Prompts.chainTargets[tipo] || [];
-    if (!targets.length) { bar.hidden = true; box.innerHTML = ''; return; }
-
-    $('.chain-label').textContent = tipo === 'aula'
-      ? 'Criar a partir desta aula:'
-      : 'Criar a partir disto:';
-    bar.hidden = false;
-    slidesOpts().hidden = true;
-    box.innerHTML = targets
-      .map(t => `<button class="btn-secondary" data-target="${t}">${ic(ICONE_TIPO[t] || 'file')}${rotulo(t)}</button>`)
+    const c = state.current;
+    const { fonte, itens, alvos } = familiaAtual();
+    const faltam = c?.id && fonte && fonte.id === c.id && !state.generating
+      ? ORDEM_ABAS.filter(t => alvos.includes(t) && !itens.some(i => i.tipo === t))
+      : [];
+    const versao = c?.tipo === 'prova' && c.id;
+    bar.hidden = !faltam.length && !versao;
+    bar.querySelector('.chain-label').hidden = !faltam.length;
+    bar.querySelector('.chain-label').textContent = c?.tipo === 'aula' ? 'Criar a partir desta aula' : 'Criar a partir disto';
+    box.innerHTML = faltam
+      .map((t, i) => `<button type="button" class="${i ? 'btn-criar' : 'btn-primary'}" data-target="${t}">${ic(ICONE_TIPO[t])}${rotulo(t)}</button>`)
       .join('')
-      + (tipo === 'prova'
-        ? `<button class="btn-secondary" data-target="versao" title="Mesmas questões, em outra ordem, com o gabarito refeito">${ic('shuffle')}Versão embaralhada</button>`
+      + (versao
+        ? `<button type="button" class="btn-secondary" data-target="versao" title="Mesmas questões, em outra ordem, com o gabarito refeito">${ic('shuffle')}Versão embaralhada</button>`
         : '');
-    box.querySelectorAll('button').forEach(b => {
-      b.addEventListener('click', () => {
-        if (b.dataset.target === 'versao') { gerarVersao(); return; }
-        // Slides abrem antes o painel de opções (quantidade e densidade).
-        if (b.dataset.target === 'slides') { toggleSlidesOpts(); return; }
-        generateChain(b.dataset.target);
-      });
-    });
+  }
+
+  $('#chain-actions').addEventListener('click', e => {
+    const b = e.target.closest('[data-target]');
+    if (!b || state.generating) return;
+    if (b.dataset.target === 'versao') { gerarVersao(); return; }
+    // Slides pedem antes o visual; os outros já saem.
+    if (b.dataset.target === 'slides') { pedirMaterial('slides', state.current); return; }
+    generateChain(b.dataset.target);
+  });
+
+  /* Abas e botões de criar dependem do histórico: atualizam juntos. */
+  function renderFamilia() {
+    renderAbas();
+    renderChain();
   }
 
   /* ===== Opções dos slides ===== */
   function slidesOpts() { return $('#chain-opts-slides'); }
 
-  function toggleSlidesOpts() {
-    const box = slidesOpts();
-    if (!box.hidden) { box.hidden = true; return; }
+  function prepararSlidesOpts() {
     const o = Storage.getSlidesOpts();
     $('#slides-min').value = o.minSlides;
     $('#slides-densidade').value = state.current?.params?.slidesDetalhados ? 'detalhado' : o.densidade;
@@ -939,7 +1122,6 @@
     const info = Deck.baseInfo();
     temaEscolhido = info.origem === 'imagem' || !info.tema ? 'atual' : info.tema;
     renderTemasEscolha();
-    box.hidden = false;
   }
 
   Storage.adotarCartoes(Temas.patchBase('cartoes'));
@@ -1024,7 +1206,6 @@
       await Deck.aplicarTema(temaEscolhido);
       btn.disabled = false;
     }
-    slidesOpts().hidden = true;
     generateChain('slides');
   });
 
@@ -1233,7 +1414,8 @@
     setEditUI(false);
     $('#result-content').innerHTML = item.conteudoHtml ? Seguro.html(item.conteudoHtml) : Seguro.md(item.conteudo);
     togglePresentBtn(item.tipo);
-    renderChain(item.tipo);
+    mostrarVazio(false);
+    renderFamilia();
     renderUsage(item.usage);
     prepararVista();
     avisoAjuste('');
@@ -1262,7 +1444,7 @@
     const form = $('#form-aula');
     setModoForm('aula');
     form.elements.uc.value = params.uc || '';
-    form.elements.carga.value = params.carga || '';
+    if (params.turmaPerfil) form.elements.turmaPerfil.value = params.turmaPerfil;
     form.elements.pedido.value = pedidoDoItem(params);
     form.elements.adaptobs.value = params.adaptobs || '';
     form.elements.aulaanterior.value = aulaanterior;
@@ -1552,7 +1734,7 @@
     });
   }
 
-  /* Duração e adaptações vêm da última aula gerada para a UC — redigitar isso
+  /* Turma e adaptações vêm da última aula gerada para a UC — redigitar isso
      a cada dia do calendário é trabalho à toa. O pedido não se herda: cada
      aula ensina outra coisa. */
   function herdarDaUc(uc) {
@@ -1563,7 +1745,7 @@
     if (!anterior) return {};
     const p = anterior.params || {};
     return {
-      carga: p.carga || '',
+      turmaPerfil: p.turmaPerfil || '',
       adaptacoes: Prompts.adaptacoes(p),
       adaptobs: p.adaptobs || '',
     };
@@ -1890,6 +2072,7 @@
     if (modo === 'ajuste' && $('#ajuste-form').hidden) return;   // gerando: nada a ajustar ainda
     const painel = $('#resultado-painel');
     painel.dataset.gaveta = modo;
+    $('#exportar').open = true;
     $('#gaveta-titulo').textContent = modo === 'ajuste' ? 'Ajustar com IA' : 'Mais ações';
     $('#gaveta-fundo').hidden = false;
     document.body.classList.add('gaveta-aberta');
@@ -1900,6 +2083,7 @@
     const painel = $('#resultado-painel');
     if (!painel || !painel.dataset.gaveta) return;
     delete painel.dataset.gaveta;
+    $('#exportar').open = false;
     $('#gaveta-fundo').hidden = true;
     document.body.classList.remove('gaveta-aberta');
   }
@@ -1919,9 +2103,8 @@
   // Na gaveta "Mais": ação escolhida, a gaveta fecha e o material aparece.
   $('#resultado-painel').addEventListener('click', e => {
     if ($('#resultado-painel').dataset.gaveta !== 'mais') return;
-    const b = e.target.closest('.result-actions button, #chain-actions button, #vista-impressao [data-vista], #slides-gerar');
-    // Slides abrem antes o painel de opções: esse fica aberto para escolher.
-    if (b && b.dataset.target !== 'slides') fecharGaveta();
+    const b = e.target.closest('.result-actions button, #chain-actions button, #vista-impressao [data-vista]');
+    if (b) fecharGaveta();
   });
 
   $('#btn-voltar').addEventListener('click', () => {
@@ -2085,6 +2268,7 @@
   updateKeyStatus();
   renderInstalar();
   Storage.iniciar().then(() => {
+    lembrarUltimaAula();
     route();
     carregarDriveConfig();
     Drive.onEstado(renderDrive);

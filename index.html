@@ -153,16 +153,16 @@
               <input type="text" name="uc" list="uc-list" placeholder="Ex.: UC10">
               <small>Código para agrupar no histórico</small>
             </label>
-            <label data-so="aula">Duração da aula
-              <input type="text" name="carga" placeholder="Ex.: 2h30" required>
+            <label data-so="aula">Turma (opcional)
+              <input name="turmaPerfil" list="turma-list" placeholder="Ex.: Técnico noturno" autocomplete="off">
+              <small id="turma-dica">Traz as preferências salvas da turma</small>
             </label>
           </div>
           <p class="form-hint" id="aula-agenda-hint" hidden></p>
           <details class="form-avancado form-mais" id="aula-mais">
           <summary>Mais opções <small>(tudo opcional)</small></summary>
           <details class="form-avancado" data-so="aula">
-            <summary>Turma e tempo da aula</summary>
-            <label>Turma <input name="turmaPerfil" placeholder="Ex.: Técnico noturno"></label>
+            <summary>Formato e tempo da aula</summary>
             <label>Formato da aula
               <select name="formatoAula"><option value="">Com prática e revisão</option><option value="expositiva">Expositiva</option></select>
             </label>
@@ -172,8 +172,7 @@
             <label>Abertura (min) <input name="tempoAbertura" type="number" min="0" step="1" placeholder="Automático"></label>
             <label>Fechamento (min) <input name="tempoFechamento" type="number" min="0" step="1" placeholder="Automático"></label>
             <p id="aula-tempos" class="form-hint" aria-live="polite"></p>
-            <button type="button" class="btn-link" id="perfil-carregar">Carregar preferências</button>
-            <button type="button" class="btn-link" id="perfil-salvar">Salvar preferências</button>
+            <button type="button" class="btn-link" id="perfil-salvar">Salvar como preferência desta turma</button>
           </details>
 
           <div class="grid-2" data-so="slides">
@@ -214,6 +213,7 @@
 
           <!-- Preenchidos pela Agenda: a data do dia e as aulas vizinhas, que
                garantem a progressão de uma aula para a seguinte. -->
+          <input type="hidden" name="carga" value="3h">   <!-- toda aula tem 3 horas -->
           <input type="hidden" name="data">
           <input type="hidden" name="aulaanterior">
           <input type="hidden" name="aulaanteriortopicos">
@@ -389,6 +389,9 @@
             <button type="button" class="btn-secondary btn-icon" id="renomear-cancelar" aria-label="Cancelar"><svg class="ic"><use href="#i-x"/></svg></button>
           </form>
         </div>
+        <!-- Tudo que saiu da mesma aula, numa tela só. -->
+        <nav class="abas-aula no-print" id="abas-aula" aria-label="Materiais desta aula" hidden></nav>
+        <div class="abas-versoes no-print" id="abas-versoes" hidden></div>
         <div class="resultado-layout">
         <aside class="resultado-painel no-print" id="resultado-painel">
           <div class="gaveta-topo">
@@ -396,44 +399,23 @@
             <strong class="gaveta-titulo" id="gaveta-titulo">Mais ações</strong>
             <button type="button" class="gaveta-fechar" id="gaveta-fechar" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
           </div>
+          <button class="btn-primary" id="btn-present" hidden><svg class="ic"><use href="#i-present"/></svg><span class="lbl">Abrir slides</span></button>
+          <div class="result-chain" id="chain-bar" hidden>
+            <span class="chain-label"></span>
+            <span id="chain-actions"></span>
+          </div>
           <div class="result-actions">
-            <button class="btn-primary" id="btn-present" hidden><svg class="ic"><use href="#i-present"/></svg><span class="lbl">Abrir slides</span></button>
             <button class="btn-secondary" id="btn-edit"><svg class="ic"><use href="#i-pencil"/></svg><span class="lbl">Editar</span></button>
-            <button class="btn-secondary" id="btn-copy"><svg class="ic"><use href="#i-copy"/></svg><span class="lbl">Copiar</span></button>
-            <button class="btn-secondary" id="btn-print"><svg class="ic"><use href="#i-printer"/></svg><span class="lbl">PDF</span></button>
-            <button class="btn-secondary" id="btn-word"><svg class="ic"><use href="#i-file"/></svg><span class="lbl">Word</span></button>
-            <button class="btn-secondary" id="btn-regenerate"><svg class="ic"><use href="#i-refresh"/></svg><span class="lbl">Gerar de novo</span></button>
+            <details class="exportar" id="exportar">
+              <summary class="btn-secondary"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">Exportar</span></summary>
+              <div class="exportar-itens">
+                <button class="btn-secondary" id="btn-copy"><svg class="ic"><use href="#i-copy"/></svg><span class="lbl">Copiar</span></button>
+                <button class="btn-secondary" id="btn-print"><svg class="ic"><use href="#i-printer"/></svg><span class="lbl">PDF</span></button>
+                <button class="btn-secondary" id="btn-word"><svg class="ic"><use href="#i-file"/></svg><span class="lbl">Word</span></button>
+              </div>
+            </details>
+            <button class="btn-secondary btn-discreto" id="btn-regenerate"><svg class="ic"><use href="#i-refresh"/></svg><span class="lbl">Gerar de novo</span></button>
           </div>
-        <div class="result-chain no-print" id="chain-bar" hidden>
-          <span class="chain-label">Criar a partir desta aula:</span>
-          <span id="chain-actions"></span>
-        </div>
-        <!-- Opções dos slides: aparecem ao clicar em "Slides" na barra acima -->
-        <div class="chain-opts no-print" id="chain-opts-slides" hidden>
-          <div class="slides-estilo">
-            <span class="slides-estilo-titulo">Visual dos slides</span>
-            <div class="slides-temas" id="slides-temas"></div>
-            <input type="file" id="slides-tema-img" accept="image/*" hidden>
-          </div>
-          <details class="slides-mais" id="slides-mais">
-            <summary>Mais opções</summary>
-            <div class="slides-mais-campos">
-              <label for="slides-min">Mínimo de slides
-                <input type="number" id="slides-min" min="4" max="60" step="1" value="14">
-              </label>
-              <label for="slides-densidade">Texto no slide
-                <select id="slides-densidade">
-                  <option value="enxuto">Pouco: o professor fala o resto</option>
-                  <option value="equilibrado">Médio: tópicos e uma explicação curta</option>
-                  <option value="detalhado">Bastante: explicação completa no slide</option>
-                </select>
-              </label>
-            </div>
-            <span class="slides-estilo-titulo">Outros visuais</span>
-            <div class="slides-temas" id="slides-temas-mais"></div>
-          </details>
-          <button type="button" class="btn-primary" id="slides-gerar"><svg class="ic"><use href="#i-present"/></svg>Gerar slides</button>
-        </div>
         <!-- Prova/atividade: escolhe o que aparece, imprime e vai para o Word. -->
         <div class="vista-impressao no-print" id="vista-impressao" hidden>
           <span class="vista-label">Imprimir e baixar:</span>
@@ -448,7 +430,7 @@
           <div class="ajuste-linha">
             <input type="text" id="ajuste-pedido" maxlength="600" autocomplete="off"
               placeholder="Pedir ajuste — ex.: deixe a questão 3 mais fácil" aria-label="O que ajustar">
-            <button type="submit" class="btn-primary" id="ajuste-enviar"><svg class="ic"><use href="#i-wand"/></svg>Ajustar</button>
+            <button type="submit" class="btn-secondary" id="ajuste-enviar"><svg class="ic"><use href="#i-wand"/></svg>Ajustar</button>
           </div>
           <div class="ajuste-rodape">
             <span class="ajuste-sugestoes" id="ajuste-sugestoes"></span>
@@ -462,6 +444,39 @@
           <span class="spinner"></span> Gerando…
         </div>
         <div id="result-usage" class="result-usage no-print" hidden></div>
+        <!-- Material que esta aula ainda não tem (ou slides a refazer). -->
+        <div class="material-vazio no-print" id="material-vazio" hidden>
+          <h2 id="vazio-titulo"></h2>
+          <p id="vazio-texto"></p>
+          <!-- Opções dos slides: aparecem antes de gerar -->
+          <div class="chain-opts no-print" id="chain-opts-slides" hidden>
+            <div class="slides-estilo">
+              <span class="slides-estilo-titulo">Visual dos slides</span>
+              <div class="slides-temas" id="slides-temas"></div>
+              <input type="file" id="slides-tema-img" accept="image/*" hidden>
+            </div>
+            <details class="slides-mais" id="slides-mais">
+              <summary>Mais opções</summary>
+              <div class="slides-mais-campos">
+                <label for="slides-min">Mínimo de slides
+                  <input type="number" id="slides-min" min="4" max="60" step="1" value="14">
+                </label>
+                <label for="slides-densidade">Texto no slide
+                  <select id="slides-densidade">
+                    <option value="enxuto">Pouco: o professor fala o resto</option>
+                    <option value="equilibrado">Médio: tópicos e uma explicação curta</option>
+                    <option value="detalhado">Bastante: explicação completa no slide</option>
+                  </select>
+                </label>
+              </div>
+              <span class="slides-estilo-titulo">Outros visuais</span>
+              <div class="slides-temas" id="slides-temas-mais"></div>
+            </details>
+            <button type="button" class="btn-primary" id="slides-gerar"><svg class="ic"><use href="#i-present"/></svg>Gerar slides</button>
+          </div>
+          <button type="button" class="btn-primary" id="vazio-gerar"></button>
+          <button type="button" class="btn-link" id="vazio-voltar">Voltar</button>
+        </div>
         <article class="result-content" id="result-content"></article>
         </div>
         </div>
@@ -476,6 +491,7 @@
 
   <!-- UCs já usadas, para autocompletar o campo UC dos formulários -->
   <datalist id="uc-list"></datalist>
+  <datalist id="turma-list"></datalist>
 
   <!-- Editor de Slides (portado do app Gerador de Slides) -->
   <div id="deck-overlay" class="deck-overlay" hidden>

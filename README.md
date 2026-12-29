@@ -7,12 +7,12 @@ Plataforma web para professores gerarem a **aula** com IA — e, a partir dela, 
 ## O fluxo
 
 1. **⚙️ Configurações** — cole a chave da API (uma vez só).
-2. **📚 Gerar Aula** — um texto livre descrevendo a aula, a duração e a UC (opcional). O resto (turma, tempo, referência, **adaptação inclusiva**) fica recolhido em **Mais opções**.
+2. **📚 Gerar Aula** — um texto livre descrevendo a aula. A duração é sempre 3 horas, e a UC e a turma (opcionais) já vêm da última vez. O resto (formato, tempo, referência, **adaptação inclusiva**) fica recolhido em **Mais opções**.
 3. Na aula pronta, um clique gera **📝 Atividade**, **📄 Prova** e **📽️ Slides** — coerentes com a aula e já com a mesma adaptação.
 
 ## Funcionalidades
 
-- 📚 **Aula Completa** — descreva a aula em texto livre (disciplina, tema, tópicos, público, o que quiser — ou cole o bloco do PDT) e receba o conteúdo pronto para ministrar, dividido em seções temáticas e dimensionado para a duração informada
+- 📚 **Aula Completa** — descreva a aula em texto livre (disciplina, tema, tópicos, público, o que quiser — ou cole o bloco do PDT) e receba o conteúdo pronto para ministrar, dividido em seções temáticas e dimensionado para 3 horas de aula
 - ♿ **Adaptação inclusiva na origem** — marque TDAH, dislexia, TEA, baixa visão e outras necessidades no formulário da aula: a aula já sai adaptada, e a atividade, a prova e os slides gerados a partir dela também
 - 🌱 **Pensado para iniciantes** — a aula parte do zero: cada conceito vem com pergunta do dia a dia, comparação, nome técnico, exemplo resolvido, erro comum e checagem rápida
 - 📝 **Atividade** — exercícios variados com gabarito comentado
@@ -25,7 +25,8 @@ Plataforma web para professores gerarem a **aula** com IA — e, a partir dela, 
 - 📂 **Histórico** — tudo fica salvo no navegador (IndexedDB, sem limite de itens), agrupado por UC; duplique e adapte para outra turma
 - ☁️ **Google Drive** — conecte sua conta e cada material vai para o seu Drive em `Professor+ AI / <UC> / Aulas | Atividades | Provas | Slides` (aulas, atividades e provas como Google Docs; slides como Google Slides). O histórico e a agenda sincronizam entre celular e PC
 - 💾 **Backup** — exporte tudo num arquivo `.json` e importe em outro PC/navegador
-- ⬇️ **Exportação** — PDF (impressão), Word (.doc) e copiar
+- 🗂️ **Tudo da aula junto** — abas Aula, Slides, Atividade e Prova na mesma tela; a aba com **+** ainda não foi criada, e versões do mesmo material ficam lado a lado
+- ⬇️ **Exportar** — menu com copiar, PDF (impressão) e Word (.doc)
 
 ## Como usar
 
@@ -34,7 +35,7 @@ Plataforma web para professores gerarem a **aula** com IA — e, a partir dela, 
    - **Google Gemini** (padrão) — grátis, sem cartão: [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
    - **OpenAI** — pago, pré-pago: [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
 3. Volte para **📚 Gerar Aula**, preencha os campos e clique em **✨ Gerar Aula**.
-4. Na aula pronta, use os botões de **Criar a partir desta aula** para a atividade, a prova e os slides.
+4. Na aula pronta, use as abas **Slides**, **Atividade** e **Prova** (ou os botões de **Criar a partir desta aula**) para gerar e rever cada material.
 
 A chave fica salva **apenas no seu navegador** (localStorage) e é enviada somente para o provedor de IA escolhido. Nenhum dado passa por servidor próprio.
 
@@ -71,7 +72,7 @@ Como funciona:
 
 Escolha **Animado** em **Visual dos slides** para usar a prévia escura e baixar o PowerPoint com revelação por clique. Ao salvar essa apresentação no Drive, o app envia o PPTX para preservar os efeitos.
 
-Em **Preferências da turma e divisão do tempo**, informe a UC e a turma para salvar ou carregar duração, formato expositivo, exercícios, notas do professor e densidade dos slides. A divisão mostra os minutos de abertura, conteúdo e fechamento antes da geração.
+Com a UC e a turma preenchidas, abra **Mais opções > Formato e tempo da aula** e use **Salvar como preferência desta turma**: ao escolher a turma de novo, elas voltam sozinhas. Valem para formato expositivo, exercícios, notas do professor e densidade dos slides. A divisão mostra os minutos de abertura, conteúdo e fechamento antes da geração.
 
 ## Formato dos slides
 

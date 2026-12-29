@@ -378,6 +378,12 @@ const Storage = {
 
   /* ===== Backup (export/import) ===== */
   /* A chave de API NÃO é incluída de propósito — o arquivo pode ser compartilhado. */
+  /* UC e turma da última geração: o formulário já abre com elas. */
+  getUltimaAula() { return this._lerLocal('profe_ultima_aula', {}); },
+  setUltimaAula(dados) {
+    localStorage.setItem('profe_ultima_aula', JSON.stringify({ ...this.getUltimaAula(), ...dados }));
+  },
+
   getPerfisAula() { return this._lerLocal('profe_perfis_aula', {}); },
   setPerfisAula(perfis) { localStorage.setItem('profe_perfis_aula', JSON.stringify(perfis)); },
 
